@@ -7,8 +7,10 @@ const app = express();
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 const { sequelize } = require('./models');
+const connectMongo = require('./database/mongo');
 
 const routeRoutes = require('./routes/routeRoutes');
+const trafficRoutes = require('./routes/trafficRoutes');
 const authRoutes = require('./routes/auth');
 const profileRoutes = require('./routes/profile');
 const pageRoutes = require('./routes/pageRoutes');
@@ -19,14 +21,12 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/auth', authRoutes);
 app.use('/profile', profileRoutes);
-
-
-
 app.use('/routes', routeRoutes);
+app.use('/traffic', trafficRoutes);
 app.use('/', pageRoutes);
 
 function isApiRequest(req) {
-  return ['/auth', '/profile', '/routes'].some((prefix) =>
+  return ['/auth', '/profile', '/routes', '/traffic'].some((prefix) =>
     req.path === prefix || req.path.startsWith(`${prefix}/`)
   );
 }
@@ -68,13 +68,19 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = 3000;
-sequelize
-  .authenticate()
-  .then(() => {
+async function startServer() {
+  try {
+    await connectMongo();
+    await sequelize.authenticate();
+    console.log('PostgreSQL connected');
+
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);
     });
-  })
-  .catch((error) => {
+  } catch (error) {
     console.error('Database connection failed:', error.message);
-  });
+    process.exit(1);
+  }
+}
+
+startServer();
