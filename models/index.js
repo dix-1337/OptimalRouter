@@ -22,6 +22,7 @@ fs
     return (
       file.indexOf('.') !== 0 &&
       file !== basename &&
+      file !== 'trafficSegment.js' && // Mongoose model, not a Sequelize model factory.
       file.slice(-3) === '.js' &&
       file.indexOf('.test.js') === -1
     );

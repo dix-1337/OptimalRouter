@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import RouteCard from './components/RouteCard.jsx';
 import RouteForm from './components/RouteForm.jsx';
+import TrafficLive from './components/TrafficLive.jsx';
 import './App.css';
 
 const STORAGE_KEY = 'optimal-router-routes';
@@ -46,6 +47,7 @@ function getRouteWord(count) {
 }
 
 function App() {
+  const [activeTab, setActiveTab] = useState('routes');
   const [routes, setRoutes] = useState([]);
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState('');
@@ -136,11 +138,16 @@ function App() {
             <span className="brand-mark" aria-hidden="true">↗</span>
             <span>Маршруты</span>
           </a>
-          <span className="header-caption">Лабораторная работа 4 · React</span>
+          <span className="header-caption">Маршруты и дорожная обстановка</span>
         </div>
       </header>
 
       <main className="page-content" id="top">
+        <nav className="app-tabs" aria-label="Разделы приложения">
+          <button type="button" aria-pressed={activeTab === 'routes'} onClick={() => setActiveTab('routes')}>Мои маршруты</button>
+          <button type="button" aria-pressed={activeTab === 'live'} onClick={() => setActiveTab('live')}>Дорожные сообщения</button>
+        </nav>
+        {activeTab === 'live' ? <TrafficLive /> : <>
         <section className="hero-panel" aria-labelledby="page-title">
           <div className="hero-copy">
             <p className="eyebrow">Личный список поездок</p>
@@ -243,11 +250,12 @@ function App() {
             )}
           </section>
         </div>
+        </>}
       </main>
 
       <footer className="site-footer">
         <p>Учебный интерфейс управления маршрутами</p>
-        <span>React · useState · useEffect · localStorage</span>
+        <span>Дорожные сообщения в реальном времени</span>
       </footer>
     </div>
   );

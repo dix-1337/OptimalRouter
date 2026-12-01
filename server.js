@@ -1,9 +1,12 @@
 require('dotenv').config();
 
 const express = require('express');
+const http = require('http');
 const path = require('path');
 const requestLogger = require('./middleware/requestLogger');
 const app = express();
+const server = http.createServer(app);
+const io = require('./realtime/trafficSocket')(server);
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 const { sequelize } = require('./models');
@@ -67,18 +70,20 @@ app.use((err, req, res, next) => {
   });
 });
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 async function startServer() {
   try {
     await connectMongo();
     await sequelize.authenticate();
     console.log('PostgreSQL connected');
 
-    app.listen(PORT, () => {
+    server.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);
+      console.log('React client: http://localhost:5173 (Дорожные сообщения)');
     });
   } catch (error) {
     console.error('Database connection failed:', error.message);
+    io.close();
     process.exit(1);
   }
 }
