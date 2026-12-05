@@ -22,6 +22,9 @@ app.use(requestLogger);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
 app.use('/auth', authRoutes);
 app.use('/profile', profileRoutes);
 app.use('/routes', routeRoutes);
@@ -77,9 +80,14 @@ async function startServer() {
     await sequelize.authenticate();
     console.log('PostgreSQL connected');
 
+    if (process.env.DB_SYNC === 'true') {
+      await sequelize.sync();
+      console.log('PostgreSQL models synchronized');
+    }
+
     server.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);
-      console.log('React client: http://localhost:5173 (Дорожные сообщения)');
+      console.log(`React client: ${process.env.CLIENT_URL || 'http://localhost:5173'} (Дорожные сообщения)`);
     });
   } catch (error) {
     console.error('Database connection failed:', error.message);

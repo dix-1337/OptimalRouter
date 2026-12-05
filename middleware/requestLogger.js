@@ -8,6 +8,10 @@ const logFile = path.join(logsDirectory, 'requests.log');
 fs.mkdirSync(logsDirectory, { recursive: true });
 
 function requestLogger(req, res, next) {
+    if (req.path === '/health') {
+        return next();
+    }
+
     const startedAt = Date.now();
 
     res.on('finish', () => {

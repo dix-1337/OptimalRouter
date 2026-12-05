@@ -28,7 +28,6 @@ function publicMessage(document) {
   };
 }
 
-// Message can be substituted in tests without connecting to the user's databases.
 function attachTrafficSocket(server, { Message = RoadMessage } = {}) {
   const io = new Server(server, { maxHttpBufferSize: 16 * 1024 });
 
@@ -54,7 +53,7 @@ function attachTrafficSocket(server, { Message = RoadMessage } = {}) {
 
   io.on('connection', (socket) => {
     socket.on('room:join', async (payload, acknowledge) => {
-      const reply = typeof acknowledge === 'function' ? acknowledge : () => {};
+      const reply = typeof acknowledge === 'function' ? acknowledge : () => { };
       const roomId = payload?.roomId;
       if (!roomIds.has(roomId)) return reply({ ok: false, error: 'Выберите существующий канал.' });
       if (socket.data.switching || socket.data.sending) {
@@ -91,7 +90,7 @@ function attachTrafficSocket(server, { Message = RoadMessage } = {}) {
     });
 
     socket.on('traffic:send', async (payload, acknowledge) => {
-      const reply = typeof acknowledge === 'function' ? acknowledge : () => {};
+      const reply = typeof acknowledge === 'function' ? acknowledge : () => { };
       const roomId = socket.data.roomId;
       if (!roomId || socket.data.switching) return reply({ ok: false, error: 'Сначала подключитесь к каналу.' });
       if (socket.data.sending) return reply({ ok: false, error: 'Дождитесь сохранения сообщения.' });
@@ -107,9 +106,9 @@ function attachTrafficSocket(server, { Message = RoadMessage } = {}) {
       const text = normalizedText(payload?.text, config.textMin, config.textMax, true);
       const fields = ['roadName', 'text', 'level', 'delayMin'];
       if (!payload || Array.isArray(payload) || Object.keys(payload).some((key) => !fields.includes(key)) ||
-          !roadName || !text || !['low', 'medium', 'high'].includes(payload.level) ||
-          typeof payload.delayMin !== 'number' || !Number.isFinite(payload.delayMin) ||
-          payload.delayMin < 0 || payload.delayMin > config.delayMax) {
+        !roadName || !text || !['low', 'medium', 'high'].includes(payload.level) ||
+        typeof payload.delayMin !== 'number' || !Number.isFinite(payload.delayMin) ||
+        payload.delayMin < 0 || payload.delayMin > config.delayMax) {
         return reply({ ok: false, error: 'Проверьте дорогу, текст, уровень пробок и задержку от 0 до 1440 минут.' });
       }
 
