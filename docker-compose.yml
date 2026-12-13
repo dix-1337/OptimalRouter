@@ -41,6 +41,7 @@ services:
         postgres://lab_user:${POSTGRES_PASSWORD:-lab8_local_password}@postgres:5432/route_service
       DB_SYNC: "true"
       GOOGLE_ROUTES_KEY: ${GOOGLE_ROUTES_KEY:-}
+      GOOGLE_ROUTE_TRAFFIC_ENABLED: ${GOOGLE_ROUTE_TRAFFIC_ENABLED:-false}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       MONGO_URI: mongodb://mongo:27017/route_service
       JWT_SECRET: ${JWT_SECRET:-lab8-local-secret-change-before-deploy}

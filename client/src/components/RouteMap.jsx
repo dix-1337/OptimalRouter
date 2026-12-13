@@ -3,6 +3,7 @@ import { CarFront, CircleAlert, Flag, LocateFixed, MapPin, TrafficCone, Trash2, 
 import { categories } from '../../../config/roadReports.json';
 import { belarusBounds } from '../../../config/belarus.mjs';
 import { loadGoogleMaps } from '../googleMaps.js';
+import { trafficStyles } from '../routeTraffic.js';
 import CountryPreview from './CountryPreview.jsx';
 
 const center = { lat: 53.75, lng: 27.97 };
@@ -87,8 +88,29 @@ function ReportDetails({ report, onClose, onRemove }) {
   );
 }
 
+function RouteTrafficLegend({ status, available }) {
+  if (status === 'notConfigured') {
+    return <p className="route-traffic-message" role="status">Для серверного ключа раскраска маршрута выключена.</p>;
+  }
+  if (status === 'unavailable') {
+    return <p className="route-traffic-message" role="status">Google рассчитал маршрут без данных для раскраски участков.</p>;
+  }
+  if (status !== 'requested') return null;
+  if (!available) {
+    return <p className="route-traffic-message" role="status">Для выбранного маршрута нет данных по участкам.</p>;
+  }
+
+  return (
+    <ul className="route-traffic-legend" aria-label="Загруженность участков маршрута">
+      {Object.values(trafficStyles).map(({ label, color }) => (
+        <li key={label}><span style={{ backgroundColor: color }} />{label}</li>
+      ))}
+    </ul>
+  );
+}
+
 export default function RouteMap({
-  mapsKey, routes, activeId, trip, picking, onPick, onSelectRoute, onSetup, onMapsReady,
+  mapsKey, routes, activeId, trafficStatus, trip, picking, onPick, onSelectRoute, onSetup, onMapsReady,
   roadReports, reportsVisible, onToggleReports, onStartReport,
 }) {
   const canvas = useRef(null);
@@ -99,6 +121,8 @@ export default function RouteMap({
   const [traffic, setTraffic] = useState(false);
   const [reportId, setReportId] = useState(null);
   const activeReport = reportsVisible && roadReports.reports.find((report) => report.id === reportId);
+  const activeRoute = routes.find((route) => route.id === activeId);
+  const colorRoute = trafficStatus === 'requested';
 
   useEffect(() => {
     callbacks.current = { onPick, onMapsReady, onSelectRoute };
@@ -184,11 +208,26 @@ export default function RouteMap({
   }, [map, routes, trip, error]);
 
   useEffect(() => {
-    layers.current?.forEach((line, id) => {
-      const selected = id === activeId;
-      line.setOptions({ strokeOpacity: selected ? 1 : .52, strokeWeight: selected ? 7 : 4, zIndex: selected ? 10 : 1 });
+    routes.forEach((route) => {
+      const selected = route.id === activeId;
+      layers.current?.get(route.id)?.setOptions({
+        strokeColor: selected && colorRoute ? trafficStyles.UNKNOWN.color : route.color,
+        strokeOpacity: selected ? 1 : .52,
+        strokeWeight: selected ? 7 : 4,
+        zIndex: selected ? 10 : 1,
+      });
     });
-  }, [map, routes, trip, activeId]);
+  }, [map, routes, trip, activeId, colorRoute]);
+
+  useEffect(() => {
+    if (!map || error || !colorRoute || !activeRoute) return undefined;
+    const { Polyline } = window.google.maps;
+    const segments = activeRoute.traffic.map((segment) => new Polyline({
+      path: segment.path, map, strokeColor: segment.color, strokeOpacity: 1,
+      strokeWeight: 7, zIndex: 11, clickable: false,
+    }));
+    return () => segments.forEach((segment) => segment.setMap(null));
+  }, [map, error, colorRoute, activeRoute]);
 
   useEffect(() => {
     if (!map || !reportsVisible || error) return undefined;
@@ -250,6 +289,7 @@ export default function RouteMap({
         {activeReport && <ReportDetails key={activeReport.id} report={activeReport}
           onClose={() => setReportId(null)} onRemove={roadReports.removeReport} />}
       </div>
+      {map && !error && activeRoute && <RouteTrafficLegend status={trafficStatus} available={activeRoute.traffic.length > 0} />}
     </section>
   );
 }

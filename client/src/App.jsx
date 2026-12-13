@@ -83,6 +83,7 @@ function RouteResults({ routes, fallback, activeId, onSelect, onSave, saved }) {
 function App() {
   const [trip, setTrip] = useState(emptyTrip);
   const [results, setResults] = useState({ routes: [], fallback: null });
+  const [trafficOnRoute, setTrafficOnRoute] = useState(false);
   const [activeId, setActiveId] = useState(1);
   const [picking, setPicking] = useState(null);
   const [error, setError] = useState('');
@@ -182,7 +183,7 @@ function App() {
     setPending(true);
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(17_000)]);
-      const response = await planTrip(origin, destination, demoKey, signal);
+      const response = await planTrip(origin, destination, demoKey, { signal, trafficOnRoute });
       if (request.current !== controller) return;
       setResults(response);
       setActiveId(response.routes[0].id);
@@ -294,6 +295,14 @@ function App() {
                 </div>
                 <PointInput kind="destination" label="Куда" point={trip.destination} maps={maps} picking={picking === 'destination'}
                   onChoose={chooseDestination} onClear={() => chooseDestination(null)} onPick={() => pickOnMap('destination')} />
+                <label className="route-traffic-option">
+                  <input type="checkbox" checked={trafficOnRoute} disabled={pending}
+                    onChange={(event) => setTrafficOnRoute(event.target.checked)} />
+                  Пробки на маршруте
+                </label>
+                {trafficOnRoute && results.trafficStatus === 'off' && (
+                  <p className="route-traffic-hint">Пересчитайте маршрут, чтобы получить данные по участкам.</p>
+                )}
                 {error && <p className="form-error" role="alert"><CircleAlert size={18} /> {error}</p>}
                 <button className="primary-button plan-button" type="submit" disabled={pending}>
                   {pending ? 'Рассчитываем маршрут…' : 'Найти маршруты'} <ArrowRight size={20} />
@@ -315,7 +324,7 @@ function App() {
               </section>
             )}
           </aside>
-          <RouteMap mapsKey={mapsKey} routes={results.routes} activeId={activeId}
+          <RouteMap mapsKey={mapsKey} routes={results.routes} activeId={activeId} trafficStatus={trafficOnRoute ? results.trafficStatus : 'off'}
             trip={trip} picking={picking} onPick={handleMapClick} onSelectRoute={setActiveId} onSetup={openSetup} onMapsReady={handleMapsReady}
             roadReports={roadReports} reportsVisible={reportsVisible} onToggleReports={() => setReportsVisible(!reportsVisible)}
             onStartReport={startReport} />
