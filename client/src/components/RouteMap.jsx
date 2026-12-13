@@ -7,6 +7,33 @@ import CountryPreview from './CountryPreview.jsx';
 const center = { lat: 53.75, lng: 27.97 };
 const startingZoom = 7;
 
+function createWaypointMarker(map, point, kind) {
+  const { OverlayView } = window.google.maps;
+  const dot = document.createElement('span');
+  dot.className = 'waypoint-marker ' + kind;
+  dot.setAttribute('aria-hidden', 'true');
+
+  const marker = new class extends OverlayView {
+    onAdd() {
+      this.getPanes().markerLayer.append(dot);
+    }
+
+    draw() {
+      const pixel = this.getProjection().fromLatLngToDivPixel(point);
+      if (pixel) {
+        dot.style.left = pixel.x + 'px';
+        dot.style.top = pixel.y + 'px';
+      }
+    }
+
+    onRemove() {
+      dot.remove();
+    }
+  }();
+  marker.setMap(map);
+  return marker;
+}
+
 export default function RouteMap({
   mapsKey, routes, activeId, trip, picking, onPick, onSelectRoute, onSetup, onMapsReady,
 }) {
@@ -70,7 +97,7 @@ export default function RouteMap({
 
   useEffect(() => {
     if (!map || error) return undefined;
-    const { Circle, LatLngBounds, Polyline } = window.google.maps;
+    const { LatLngBounds, Polyline } = window.google.maps;
     const bounds = new LatLngBounds();
     layers.current = new Map();
 
@@ -84,18 +111,10 @@ export default function RouteMap({
     const dots = Object.entries(trip).flatMap(([kind, point]) => {
       if (!point) return [];
       bounds.extend(point);
-      const color = kind === 'origin' ? '#1458dd' : '#102d37';
-      return [new Circle({
-        map, center: point, radius: 85, strokeColor: '#ffffff', strokeWeight: 3,
-        fillColor: color, fillOpacity: 1, clickable: false, zIndex: 20,
-      })];
+      return [createWaypointMarker(map, point, kind)];
     });
 
-    if (routes.length || (trip.origin && trip.destination)) map.fitBounds(bounds, 48);
-    else if (!bounds.isEmpty()) {
-      map.panTo(bounds.getCenter());
-      map.setZoom(12);
-    }
+    if (routes.length) map.fitBounds(bounds, 48);
 
     const routeLayers = layers.current;
     return () => {

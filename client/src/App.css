@@ -26,6 +26,8 @@
 .waypoint-label { display: flex; align-items: center; gap: .42rem; margin-bottom: .35rem; font-size: .8rem; font-weight: 800; }
 .waypoint-dot { width: .6rem; height: .6rem; border: 2px solid var(--accent); border-radius: 50%; }
 .waypoint-dot.destination { border-color: #244e51; background: #244e51; border-radius: .15rem; }
+.waypoint-marker { position: absolute; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 1px 4px #172f3980; transform: translate(-50%, -50%); pointer-events: none; }
+.waypoint-marker.destination { background: #244e51; }
 .waypoint-row { display: grid; grid-template-columns: minmax(0, 1fr) 2.6rem; gap: .4rem; }
 .point-value, .address-slot { display: flex; align-items: center; min-height: 2.75rem; min-width: 0; border-radius: .6rem; font-size: .85rem; }
 .point-value { justify-content: space-between; gap: .3rem; padding: .45rem .65rem; border: 1px solid var(--line); background: #f7faf9; }
