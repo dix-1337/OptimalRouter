@@ -22,7 +22,7 @@ async function startRegistration(email, passwordHash) {
   const token = randomBytes(32).toString('base64url');
   const now = new Date();
   const expiresAt = new Date(now.getTime() + validityMinutes * 60_000);
-  const link = new URL('/confirm-email', process.env.CLIENT_URL || 'http://127.0.0.1:8080');
+  const link = new URL('/confirm-email', process.env.CLIENT_URL || process.env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:8080');
   link.hash = token;
   const href = link.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 

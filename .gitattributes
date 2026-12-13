@@ -1,0 +1,2 @@
+# Shell scripts copied into Linux containers use LF line endings.
+deploy/render/*.sh text eol=lf
