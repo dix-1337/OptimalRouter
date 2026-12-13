@@ -41,12 +41,13 @@ services:
         postgres://lab_user:${POSTGRES_PASSWORD:-lab8_local_password}@postgres:5432/route_service
       DB_SYNC: "true"
       GOOGLE_ROUTES_KEY: ${GOOGLE_ROUTES_KEY:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       MONGO_URI: mongodb://mongo:27017/route_service
       JWT_SECRET: ${JWT_SECRET:-lab8-local-secret-change-before-deploy}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
-      CLIENT_URL: http://localhost
+      CLIENT_URL: http://127.0.0.1:${FRONTEND_PORT:-8080}
     ports:
-      - "${BACKEND_PORT:-3001}:3000"
+      - "127.0.0.1:${BACKEND_PORT:-3001}:3000"
     volumes:
       - app_logs:/app/logs
     depends_on:
@@ -73,7 +74,7 @@ services:
         VITE_GOOGLE_MAPS_KEY: ${VITE_GOOGLE_MAPS_KEY:-}
     restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:80"
     depends_on:
       backend:
         condition: service_healthy

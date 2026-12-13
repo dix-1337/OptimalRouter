@@ -1,7 +1,7 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const { isBelarusPoint } = require('../config/belarus.mjs');
-const { routesUrl, routesRequest } = require('../config/googleRoutes.mjs');
+const { routesUrl, routesRequest, isGooglePlaceId } = require('../config/googleRoutes.mjs');
 
 const router = express.Router();
 const limit = rateLimit({
@@ -12,12 +12,17 @@ const limit = rateLimit({
   message: { error: 'Слишком много расчётов. Повторите через минуту.' },
 });
 
+function validWaypoint(point) {
+  return point?.placeId ? isGooglePlaceId(point.placeId) : isBelarusPoint(point);
+}
+
 router.post('/routes', limit, async (req, res) => {
   const { origin, destination } = req.body ?? {};
-  if (!isBelarusPoint(origin) || !isBelarusPoint(destination)) {
+  if (!validWaypoint(origin) || !validWaypoint(destination)) {
     return res.status(400).json({ error: 'Выберите две точки в пределах Беларуси.' });
   }
-  if (origin.lat === destination.lat && origin.lng === destination.lng) {
+  if (origin.placeId && destination.placeId ? origin.placeId === destination.placeId
+    : !origin.placeId && !destination.placeId && origin.lat === destination.lat && origin.lng === destination.lng) {
     return res.status(400).json({ error: 'Точки отправления и прибытия должны различаться.' });
   }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crosshair, X } from 'lucide-react';
+import { readPlacePoint } from '../courseworkApi.js';
 
 export default function PointInput({ kind, label, point, maps, picking, onChoose, onClear, onPick }) {
   const input = useRef(null);
@@ -17,11 +18,8 @@ export default function PointInput({ kind, label, point, maps, picking, onChoose
     async function select(event) {
       const selected = ++selection;
       try {
-        const place = event.placePrediction.toPlace();
-        await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] });
-        if (!active || selected !== selection || !place.location) return;
-        const title = place.formattedAddress || place.displayName || event.placePrediction.text.toString();
-        onChoose({ ...place.location.toJSON(), label: title });
+        const result = await readPlacePoint(event.placePrediction.toPlace(), event.placePrediction.text?.toString());
+        if (active && selected === selection) onChoose(result);
       } catch {
         if (active && selected === selection) showSearchError();
       }

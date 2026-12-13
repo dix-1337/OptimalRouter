@@ -1,6 +1,12 @@
 export const routesUrl = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 
-const waypoint = ({ lat, lng }) => ({ location: { latLng: { latitude: lat, longitude: lng } } });
+export function isGooglePlaceId(value) {
+  return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,255}$/.test(value);
+}
+
+const waypoint = ({ placeId, lat, lng }) => placeId
+  ? { placeId }
+  : { location: { latLng: { latitude: lat, longitude: lng } } };
 
 export function routesRequest(origin, destination, key, signal) {
   return {

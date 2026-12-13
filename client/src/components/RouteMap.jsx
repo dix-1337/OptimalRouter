@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { CarFront, CircleAlert, LocateFixed, MapPin, TrafficCone } from 'lucide-react';
+import { CarFront, CircleAlert, Flag, LocateFixed, MapPin, TrafficCone, Trash2, TriangleAlert, X } from 'lucide-react';
+import { categories } from '../../../config/roadReports.json';
 import { belarusBounds } from '../../../config/belarus.mjs';
 import { loadGoogleMaps } from '../googleMaps.js';
 import CountryPreview from './CountryPreview.jsx';
@@ -7,35 +8,88 @@ import CountryPreview from './CountryPreview.jsx';
 const center = { lat: 53.75, lng: 27.97 };
 const startingZoom = 7;
 
-function createWaypointMarker(map, point, kind) {
+function createMapMarker(map, point, element, interactive = false) {
   const { OverlayView } = window.google.maps;
-  const dot = document.createElement('span');
-  dot.className = 'waypoint-marker ' + kind;
-  dot.setAttribute('aria-hidden', 'true');
-
   const marker = new class extends OverlayView {
     onAdd() {
-      this.getPanes().markerLayer.append(dot);
+      const panes = this.getPanes();
+      if (interactive) {
+        OverlayView.preventMapHitsAndGesturesFrom(element);
+        panes.overlayMouseTarget.append(element);
+      } else {
+        panes.markerLayer.append(element);
+      }
     }
 
     draw() {
       const pixel = this.getProjection().fromLatLngToDivPixel(point);
       if (pixel) {
-        dot.style.left = pixel.x + 'px';
-        dot.style.top = pixel.y + 'px';
+        element.style.left = pixel.x + 'px';
+        element.style.top = pixel.y + 'px';
       }
     }
 
     onRemove() {
-      dot.remove();
+      element.remove();
     }
   }();
   marker.setMap(map);
   return marker;
 }
 
+function createWaypointMarker(map, point, kind) {
+  const dot = document.createElement('span');
+  dot.className = 'waypoint-marker ' + kind;
+  dot.setAttribute('aria-hidden', 'true');
+  return createMapMarker(map, point, dot);
+}
+
+function createReportMarker(map, report, onSelect) {
+  const pin = document.createElement('button');
+  pin.type = 'button';
+  pin.className = 'report-marker ' + report.category;
+  pin.textContent = '!';
+  pin.title = categories[report.category];
+  pin.setAttribute('aria-label', categories[report.category]);
+  pin.addEventListener('click', () => onSelect(report.id));
+  return createMapMarker(map, report.point, pin, true);
+}
+
+function ReportDetails({ report, onClose, onRemove }) {
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function remove() {
+    setRemoving(true);
+    setError('');
+    try {
+      await onRemove(report.id);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  return (
+    <aside className="map-report-card" aria-label="Дорожное событие">
+      <button type="button" className="icon-inline report-close" aria-label="Закрыть событие" onClick={onClose}><X size={17} /></button>
+      <strong><TriangleAlert size={18} /> {categories[report.category]}</strong>
+      {report.note && <p>{report.note}</p>}
+      <small>До {new Intl.DateTimeFormat('ru-BY', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Minsk' }).format(new Date(report.expiresAt))} по Минску</small>
+      {report.manageable && (
+        <button type="button" className="text-button danger-icon" onClick={remove} disabled={removing}>
+          <Trash2 size={15} /> Снять отметку
+        </button>
+      )}
+      {error && <p className="dialog-error" role="alert">{error}</p>}
+    </aside>
+  );
+}
+
 export default function RouteMap({
   mapsKey, routes, activeId, trip, picking, onPick, onSelectRoute, onSetup, onMapsReady,
+  roadReports, reportsVisible, onToggleReports, onStartReport,
 }) {
   const canvas = useRef(null);
   const layers = useRef(null);
@@ -43,6 +97,8 @@ export default function RouteMap({
   const [map, setMap] = useState(null);
   const [error, setError] = useState('');
   const [traffic, setTraffic] = useState(false);
+  const [reportId, setReportId] = useState(null);
+  const activeReport = reportsVisible && roadReports.reports.find((report) => report.id === reportId);
 
   useEffect(() => {
     callbacks.current = { onPick, onMapsReady, onSelectRoute };
@@ -66,7 +122,7 @@ export default function RouteMap({
         const instance = new Map(canvas.current, {
           center, zoom: startingZoom, minZoom: 5, mapTypeControl: false, streetViewControl: false,
           fullscreenControl: false, keyboardShortcuts: true, clickableIcons: false,
-          gestureHandling: 'cooperative',
+          gestureHandling: 'greedy',
         });
         setMap(instance);
         callbacks.current.onMapsReady(maps);
@@ -134,6 +190,12 @@ export default function RouteMap({
     });
   }, [map, routes, trip, activeId]);
 
+  useEffect(() => {
+    if (!map || !reportsVisible || error) return undefined;
+    const markers = roadReports.reports.map((report) => createReportMarker(map, report, setReportId));
+    return () => markers.forEach((marker) => marker.setMap(null));
+  }, [map, reportsVisible, roadReports.reports, error]);
+
   function resetView() {
     map.fitBounds(belarusBounds, 32);
   }
@@ -142,10 +204,19 @@ export default function RouteMap({
     <section className="map-panel" aria-label="Карта маршрутов">
       <div className="map-head">
         <span className="map-caption"><MapPin size={17} /> Беларусь</span>
-        <button type="button" className={traffic && !error ? 'traffic-toggle is-active' : 'traffic-toggle'}
-          disabled={!map || Boolean(error)} aria-pressed={traffic && !error} onClick={() => setTraffic(!traffic)}>
-          <TrafficCone size={17} /> Пробки
-        </button>
+        <div className="map-actions">
+          <button type="button" className={traffic && !error ? 'traffic-toggle is-active' : 'traffic-toggle'}
+            disabled={!map || Boolean(error)} aria-pressed={traffic && !error} onClick={() => setTraffic(!traffic)}>
+            <TrafficCone size={17} /> Пробки
+          </button>
+          <button type="button" className={reportsVisible ? 'traffic-toggle is-active' : 'traffic-toggle'}
+            disabled={!map || Boolean(error)} aria-pressed={reportsVisible} onClick={onToggleReports}>
+            <TriangleAlert size={17} /> События
+          </button>
+          <button type="button" className="traffic-toggle" aria-pressed={picking === 'report'} onClick={onStartReport}>
+            <Flag size={17} /> Сообщить
+          </button>
+        </div>
       </div>
       <div className="map-stage">
         <div ref={canvas} className="map-canvas" hidden={!mapsKey || Boolean(error)} />
@@ -170,7 +241,14 @@ export default function RouteMap({
             <LocateFixed size={21} />
           </button>
         )}
-        {picking && map && !error && <div className="pick-banner" role="status">Выберите {picking === 'origin' ? 'начало' : 'конец'} поездки на карте</div>}
+        {picking && map && !error && (
+          <div className="pick-banner" role="status">
+            {picking === 'report' ? 'Укажите место события на карте' : `Выберите ${picking === 'origin' ? 'начало' : 'конец'} поездки на карте`}
+          </div>
+        )}
+        {reportsVisible && roadReports.error && <div className="reports-error" role="status">{roadReports.error}</div>}
+        {activeReport && <ReportDetails key={activeReport.id} report={activeReport}
+          onClose={() => setReportId(null)} onRemove={roadReports.removeReport} />}
       </div>
     </section>
   );

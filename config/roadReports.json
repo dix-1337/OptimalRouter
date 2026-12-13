@@ -1,0 +1,9 @@
+{
+  "hoursActive": 3,
+  "maxNote": 280,
+  "categories": {
+    "accident": "ДТП",
+    "works": "Дорожные работы",
+    "closure": "Перекрытие"
+  }
+}

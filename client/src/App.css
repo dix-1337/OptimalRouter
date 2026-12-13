@@ -116,3 +116,53 @@
   .map-stage { height: min(60dvh, 30rem); min-height: 23rem; }
   .map-connect { left: .55rem; right: .55rem; }
 }
+
+.save-trip { width: 100%; justify-content: center; margin-top: .8rem; }
+.success-note { color: #225d49; margin-top: .4rem; font-size: .79rem; }
+.account-button { white-space: nowrap; }
+.panel-dialog h2 { margin-right: 1.65rem; }
+.dialog-form { display: grid; gap: .45rem; margin-top: .95rem; }
+.dialog-form label { margin-top: .25rem; }
+.dialog-form input, .dialog-form select { margin: 0; border: 1px solid var(--line); border-radius: .6rem; padding: .6rem .7rem; width: 100%; font: inherit; background: white; color: var(--ink); }
+.dialog-form .primary-button { justify-self: start; margin-top: .4rem; }
+.text-button { display: inline-flex; gap: .4rem; align-items: center; color: #194bac; font-size: .82rem; font-weight: 800; border: 0; padding: .35rem 0; background: transparent; width: fit-content; }
+.text-button:hover:not(:disabled) { text-decoration: underline; }
+.panel-dialog p.dialog-error, .dialog-error { color: #8d3931; margin: .55rem 0 0; font-size: .82rem; }
+.account-summary { display: flex; align-items: center; gap: .5rem; justify-content: space-between; margin: .8rem 0; padding-bottom: .8rem; border-bottom: 1px solid var(--line); }
+.account-summary span { font-size: .86rem; overflow-wrap: anywhere; }
+.saved-trips h3 { display: flex; gap: .45rem; align-items: center; font-size: .93rem; margin: .25rem 0 .55rem; }
+.saved-trip-row { display: flex; align-items: center; gap: .45rem; min-width: 0; border: 1px solid var(--line); border-radius: .6rem; padding: .36rem .45rem; margin-bottom: .45rem; }
+.saved-trip-name { display: flex; flex: 1; align-items: center; gap: .5rem; min-width: 0; text-align: left; border: 0; background: transparent; color: var(--ink); padding: .25rem; font-size: .85rem; font-weight: 800; }
+.saved-trip-name svg { flex: none; }
+.saved-trip-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-trip-name:hover { text-decoration: underline; }
+.trip-rename { margin-bottom: .55rem; border: 1px solid var(--line); border-radius: .6rem; padding: .55rem; }
+.trip-rename-actions { display: flex; justify-content: flex-start; gap: .5rem; }
+.trip-rename-actions .small-primary { margin-left: 0; }
+.danger-icon { color: #9c3938; }
+.map-actions { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+.report-marker { display: grid; place-items: center; position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid white; background: #ad472f; color: #fff; box-shadow: 0 1px 5px #172f3980; font-weight: 800; line-height: 1; }
+.report-marker.works { background: #9b5808; }
+.report-marker.closure { background: #782943; }
+.map-report-card, .reports-error { position: absolute; z-index: 1; left: .65rem; padding: .65rem .75rem; background: white; border: 1px solid var(--line); border-radius: .6rem; max-width: min(18rem, calc(100% - 1.3rem)); }
+.map-report-card { top: 3.65rem; box-shadow: 0 4px 16px #17304930; }
+.map-report-card strong { display: flex; gap: .4rem; align-items: center; margin-right: 1.4rem; font-size: .86rem; }
+.map-report-card p, .map-report-card small { margin-top: .3rem; font-size: .79rem; overflow-wrap: anywhere; }
+.map-report-card small { display: block; color: var(--muted); }
+.report-close { position: absolute; right: .35rem; top: .35rem; }
+.reports-error { bottom: 1.45rem; font-size: .78rem; }
+@media (max-width: 620px) {
+  .header-actions .connect-link { padding: .46rem .4rem; gap: .25rem; font-size: .72rem; }
+  .header-actions .connect-link > svg { display: none; }
+  .header-actions { gap: .32rem; }
+  .header-inner { gap: .4rem; }
+  .brand { gap: .4rem; font-size: 1.13rem; }
+  .brand-icon { width: 2rem; height: 2rem; }
+  .brand-icon svg { width: 19px; }
+  .map-actions { gap: .23rem; }
+  .map-actions .traffic-toggle { padding: .36rem .42rem; font-size: .71rem; gap: .24rem; }
+  .map-actions .traffic-toggle svg { width: 14px; }
+  .map-head { padding-inline: .5rem; gap: .32rem; }
+  .map-caption { font-size: .74rem; }
+  .map-caption svg { width: 14px; }
+}

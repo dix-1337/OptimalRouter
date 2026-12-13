@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownUp, ArrowRight, CarFront, ChevronRight, CircleAlert, Clock3, KeyRound, Map, MapPin, Route, X } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, Bookmark, CarFront, ChevronRight, CircleAlert, Clock3, KeyRound, Map, MapPin, Route, UserRound, X } from 'lucide-react';
 import { isBelarusPoint } from '../../config/belarus.mjs';
 import { distance, duration, planTrip, quickTrips } from './planner.js';
 import PointInput from './components/PointInput.jsx';
 import RouteMap from './components/RouteMap.jsx';
+import AccountDialog from './components/AccountDialog.jsx';
+import RoadReportDialog from './components/RoadReportDialog.jsx';
+import { pointLabel, restoreWaypoint } from './courseworkApi.js';
+import { useAccount } from './useAccount.js';
+import { useRoadReports } from './useRoadReports.js';
 import './App.css';
 
 const configuredKey = import.meta.env.VITE_GOOGLE_MAPS_KEY?.trim() || '';
@@ -28,7 +33,7 @@ function GoogleKeyDialog({ open, onClose, onConnect }) {
   }
 
   return (
-    <dialog ref={ref} className="key-dialog" onClose={onClose} aria-labelledby="key-title">
+    <dialog ref={ref} className="key-dialog" aria-labelledby="key-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <button className="dialog-close" type="button" aria-label="Закрыть" onClick={onClose}><X size={20} /></button>
       <span className="dialog-icon"><KeyRound size={23} /></span>
       <h2 id="key-title">Подключить Google Maps</h2>
@@ -44,7 +49,7 @@ function GoogleKeyDialog({ open, onClose, onConnect }) {
   );
 }
 
-function RouteResults({ routes, fallback, activeId, onSelect }) {
+function RouteResults({ routes, fallback, activeId, onSelect, onSave, saved }) {
   const active = routes.find((route) => route.id === activeId);
   if (!routes.length) return null;
   return (
@@ -67,6 +72,10 @@ function RouteResults({ routes, fallback, activeId, onSelect }) {
       {active && Number.isFinite(active.baseSeconds) && (
         <p className="base-time"><Clock3 size={15} /> Базовое время — {duration(active.baseSeconds)}</p>
       )}
+      <button className="connect-link save-trip" type="button" onClick={onSave}>
+        <Bookmark size={16} /> Сохранить поездку
+      </button>
+      {saved && <p className="success-note" role="status">Поездка сохранена в аккаунте.</p>}
     </section>
   );
 }
@@ -81,6 +90,14 @@ function App() {
   const [demoKey, setDemoKey] = useState('');
   const [maps, setMaps] = useState(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [accountMode, setAccountMode] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const [reportPoint, setReportPoint] = useState(null);
+  const [reportsVisible, setReportsVisible] = useState(false);
+  const account = useAccount();
+  const roadReports = useRoadReports(reportsVisible, account.user?.id);
+  const deferredTrip = useRef(null);
+  const deferredReport = useRef(false);
   const request = useRef(null);
   const mapsKey = configuredKey || demoKey;
 
@@ -91,11 +108,12 @@ function App() {
     request.current = null;
     setPending(false);
     setResults({ routes: [], fallback: null });
+    setSaved(false);
     setError('');
   }, []);
 
   const choosePoint = useCallback((kind, point) => {
-    if (point && !isBelarusPoint(point)) {
+    if (point && (point.placeId ? point.countryCode !== 'BY' : !isBelarusPoint(point))) {
       setError('Выберите точку в пределах Беларуси.');
       return;
     }
@@ -118,8 +136,17 @@ function App() {
 
   function handleMapClick(point) {
     if (!picking) return;
-    const label = `Точка на карте · ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
-    choosePoint(picking, { ...point, label });
+    if (picking === 'report') {
+      if (!isBelarusPoint(point)) {
+        setError('Выберите точку в пределах Беларуси.');
+        return;
+      }
+      setError('');
+      setPicking(null);
+      setReportPoint(point);
+      return;
+    }
+    choosePoint(picking, { ...point, label: pointLabel(point) });
   }
 
   function changeTrip(nextTrip) {
@@ -128,13 +155,18 @@ function App() {
     setTrip(nextTrip);
   }
 
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault();
-    if (!trip.origin || !trip.destination) {
+    void buildTrip(trip);
+  }
+
+  async function buildTrip(selectedTrip) {
+    const { origin, destination } = selectedTrip;
+    if (!origin || !destination) {
       setError('Укажите, откуда и куда хотите поехать.');
       return;
     }
-    if (trip.origin.lat === trip.destination.lat && trip.origin.lng === trip.destination.lng) {
+    if (origin.lat === destination.lat && origin.lng === destination.lng) {
       setError('Выберите разные точки отправления и прибытия.');
       return;
     }
@@ -150,7 +182,7 @@ function App() {
     setPending(true);
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(17_000)]);
-      const response = await planTrip(trip.origin, trip.destination, demoKey, signal);
+      const response = await planTrip(origin, destination, demoKey, signal);
       if (request.current !== controller) return;
       setResults(response);
       setActiveId(response.routes[0].id);
@@ -168,6 +200,60 @@ function App() {
     }
   }
 
+  async function openSavedTrip(entry, library = maps) {
+    if (!library && (entry.origin.placeId || entry.destination.placeId)) {
+      deferredTrip.current = entry;
+      setAccountMode(null);
+      openSetup();
+      return;
+    }
+    const [origin, destination] = await Promise.all([
+      restoreWaypoint(entry.origin, library),
+      restoreWaypoint(entry.destination, library),
+    ]);
+    const nextTrip = { origin, destination };
+    setAccountMode(null);
+    changeTrip(nextTrip);
+    void buildTrip(nextTrip);
+  }
+
+  function prepareReport() {
+    if (!maps) {
+      deferredReport.current = true;
+      openSetup();
+      return;
+    }
+    setError('');
+    setReportsVisible(true);
+    setPicking((current) => current === 'report' ? null : 'report');
+  }
+
+  function startReport() {
+    if (account.user) prepareReport();
+    else setAccountMode('report');
+  }
+
+  function cancelSetup() {
+    deferredTrip.current = null;
+    deferredReport.current = false;
+    setSetupOpen(false);
+  }
+
+  function handleMapsReady(library) {
+    setMaps(library);
+    if (!library) return;
+    const queued = deferredTrip.current;
+    deferredTrip.current = null;
+    if (queued) {
+      void openSavedTrip(queued, library).catch((failure) => setError(failure.message));
+    }
+    if (deferredReport.current && account.user) {
+      deferredReport.current = false;
+      setReportsVisible(true);
+      setPicking('report');
+    }
+  }
+
   return (
     <>
       <header className="site-header">
@@ -181,6 +267,9 @@ function App() {
             {mapsKey
               ? <span className="connection-state"><span /> Google Maps</span>
               : <button className="connect-link" type="button" onClick={openSetup}><KeyRound size={16} /> Подключить Google</button>}
+            <button type="button" className="connect-link account-button" onClick={() => setAccountMode('account')} disabled={account.loading}>
+              <UserRound size={17} /> {account.user ? 'Аккаунт' : 'Войти'}
+            </button>
           </div>
         </div>
       </header>
@@ -210,7 +299,8 @@ function App() {
                   {pending ? 'Рассчитываем маршрут…' : 'Найти маршруты'} <ArrowRight size={20} />
                 </button>
               </form>
-              <RouteResults routes={results.routes} fallback={results.fallback} activeId={activeId} onSelect={setActiveId} />
+              <RouteResults routes={results.routes} fallback={results.fallback} activeId={activeId} onSelect={setActiveId}
+                onSave={() => setAccountMode('save')} saved={saved} />
             </section>
             {!results.routes.length && (
               <section className="quick-trips">
@@ -226,10 +316,18 @@ function App() {
             )}
           </aside>
           <RouteMap mapsKey={mapsKey} routes={results.routes} activeId={activeId}
-            trip={trip} picking={picking} onPick={handleMapClick} onSelectRoute={setActiveId} onSetup={openSetup} onMapsReady={setMaps} />
+            trip={trip} picking={picking} onPick={handleMapClick} onSelectRoute={setActiveId} onSetup={openSetup} onMapsReady={handleMapsReady}
+            roadReports={roadReports} reportsVisible={reportsVisible} onToggleReports={() => setReportsVisible(!reportsVisible)}
+            onStartReport={startReport} />
         </div>
       </main>
-      <GoogleKeyDialog open={setupOpen} onClose={() => setSetupOpen(false)} onConnect={(key) => { setDemoKey(key); setSetupOpen(false); }} />
+      <GoogleKeyDialog open={setupOpen} onClose={cancelSetup} onConnect={(key) => { setDemoKey(key); setSetupOpen(false); }} />
+      {accountMode && (
+        <AccountDialog account={account} onClose={() => setAccountMode(null)} onOpenTrip={openSavedTrip}
+          onLogin={accountMode === 'report' ? () => { setAccountMode(null); prepareReport(); } : undefined}
+          saveTrip={accountMode === 'save' ? trip : null} onSave={() => { setSaved(true); setAccountMode(null); }} />
+      )}
+      {reportPoint && <RoadReportDialog point={reportPoint} onPublish={roadReports.postReport} onClose={() => setReportPoint(null)} />}
     </>
   );
 }

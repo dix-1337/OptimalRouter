@@ -89,7 +89,7 @@ async function register(req, res, next) {
     }
 }
 
-async function login(req, res, next) {
+async function login(req, res, next, sendSession = null) {
     try {
         const email =
             typeof req.body?.email === 'string'
@@ -129,6 +129,7 @@ async function login(req, res, next) {
         }
 
         const token = createToken(user);
+        if (sendSession) return sendSession(token, getPublicUser(user));
 
         res.json({
             message: 'Вход выполнен успешно',

@@ -15,6 +15,8 @@ const connectMongo = require('./database/mongo');
 const routeRoutes = require('./routes/routeRoutes');
 const trafficRoutes = require('./routes/trafficRoutes');
 const plannerRoutes = require('./routes/plannerRoutes');
+const accountRoutes = require('./routes/accountRoutes');
+const roadReportRoutes = require('./routes/roadReportRoutes');
 const authRoutes = require('./routes/auth');
 const profileRoutes = require('./routes/profile');
 const pageRoutes = require('./routes/pageRoutes');
@@ -31,6 +33,8 @@ app.use('/profile', profileRoutes);
 app.use('/routes', routeRoutes);
 app.use('/traffic', trafficRoutes);
 app.use('/api/planner', plannerRoutes);
+app.use('/api/account', accountRoutes);
+app.use('/api/road-reports', roadReportRoutes(io.of('/road-reports')));
 app.use('/', pageRoutes);
 
 function isApiRequest(req) {
@@ -89,7 +93,7 @@ async function startServer() {
 
     server.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);
-      console.log(`React client: ${process.env.CLIENT_URL || 'http://localhost:5173'} (Дорожные сообщения)`);
+      console.log(`React client: ${process.env.CLIENT_URL || 'http://localhost:5173'}`);
     });
   } catch (error) {
     console.error('Database connection failed:', error.message);
