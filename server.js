@@ -14,6 +14,7 @@ const connectMongo = require('./database/mongo');
 
 const routeRoutes = require('./routes/routeRoutes');
 const trafficRoutes = require('./routes/trafficRoutes');
+const plannerRoutes = require('./routes/plannerRoutes');
 const authRoutes = require('./routes/auth');
 const profileRoutes = require('./routes/profile');
 const pageRoutes = require('./routes/pageRoutes');
@@ -29,10 +30,11 @@ app.use('/auth', authRoutes);
 app.use('/profile', profileRoutes);
 app.use('/routes', routeRoutes);
 app.use('/traffic', trafficRoutes);
+app.use('/api/planner', plannerRoutes);
 app.use('/', pageRoutes);
 
 function isApiRequest(req) {
-  return ['/auth', '/profile', '/routes', '/traffic'].some((prefix) =>
+  return ['/auth', '/profile', '/routes', '/traffic', '/api'].some((prefix) =>
     req.path === prefix || req.path.startsWith(`${prefix}/`)
   );
 }

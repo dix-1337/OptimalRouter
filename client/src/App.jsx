@@ -1,263 +1,236 @@
-import { useEffect, useState } from 'react';
-import RouteCard from './components/RouteCard.jsx';
-import RouteForm from './components/RouteForm.jsx';
-import TrafficLive from './components/TrafficLive.jsx';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDownUp, ArrowRight, CarFront, ChevronRight, CircleAlert, Clock3, KeyRound, Map, MapPin, Route, X } from 'lucide-react';
+import { isBelarusPoint } from '../../config/belarus.mjs';
+import { distance, duration, planTrip, quickTrips } from './planner.js';
+import PointInput from './components/PointInput.jsx';
+import RouteMap from './components/RouteMap.jsx';
 import './App.css';
 
-const STORAGE_KEY = 'optimal-router-routes';
+const configuredKey = import.meta.env.VITE_GOOGLE_MAPS_KEY?.trim() || '';
+const emptyTrip = { origin: null, destination: null };
 
-const EXAMPLE_ROUTES = [
-  {
-    id: 'example-1',
-    origin: 'Площадь Независимости, Минск',
-    destination: 'Национальная библиотека, Минск',
-    distanceKm: 7.4,
-    durationMin: 22,
-    traffic: 'medium',
-    trafficDelayMin: 5,
-  },
-  {
-    id: 'example-2',
-    origin: 'Минск-Арена, Минск',
-    destination: 'Железнодорожный вокзал, Минск',
-    distanceKm: 9.8,
-    durationMin: 25,
-    traffic: 'low',
-    trafficDelayMin: 0,
-  },
-  {
-    id: 'example-3',
-    origin: 'Парк Челюскинцев, Минск',
-    destination: 'Аэропорт Минск',
-    distanceKm: 42.6,
-    durationMin: 48,
-    traffic: 'high',
-    trafficDelayMin: 14,
-  },
-];
+function GoogleKeyDialog({ open, onClose, onConnect }) {
+  const ref = useRef(null);
+  const [value, setValue] = useState('');
 
-function getRouteWord(count) {
-  const lastTwoDigits = count % 100;
-  const lastDigit = count % 10;
+  useEffect(() => {
+    const dialog = ref.current;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
 
-  if (lastTwoDigits >= 11 && lastTwoDigits <= 14) return 'маршрутов';
-  if (lastDigit === 1) return 'маршрут';
-  if (lastDigit >= 2 && lastDigit <= 4) return 'маршрута';
-  return 'маршрутов';
+  function submit(event) {
+    event.preventDefault();
+    const key = value.trim();
+    if (!key) return;
+    setValue('');
+    onConnect(key);
+  }
+
+  return (
+    <dialog ref={ref} className="key-dialog" onClose={onClose} aria-labelledby="key-title">
+      <button className="dialog-close" type="button" aria-label="Закрыть" onClick={onClose}><X size={20} /></button>
+      <span className="dialog-icon"><KeyRound size={23} /></span>
+      <h2 id="key-title">Подключить Google Maps</h2>
+      <p>Введите Google Maps Demo Key. Ключ используется до обновления страницы.</p>
+      <form onSubmit={submit}>
+        <label htmlFor="demo-key">Google Maps Demo Key</label>
+        <input id="demo-key" type="password" value={value} onChange={(event) => setValue(event.target.value)}
+          required autoComplete="off" spellCheck={false} />
+        <button type="submit" className="primary-button">Подключить карту <ArrowRight size={18} /></button>
+      </form>
+      <a href="https://developers.google.com/maps/demo-key" target="_blank" rel="noreferrer">Как получить ключ</a>
+    </dialog>
+  );
+}
+
+function RouteResults({ routes, fallback, activeId, onSelect }) {
+  const active = routes.find((route) => route.id === activeId);
+  if (!routes.length) return null;
+  return (
+    <section className="route-results" aria-label="Варианты маршрута">
+      <div className="section-head"><h2>Варианты маршрута</h2><span>{routes.length}</span></div>
+      {fallback && <p className="fallback-note">Google применил запасной режим расчёта. Время с учётом текущих пробок может быть недоступно.</p>}
+      <div className="route-options">
+        {routes.map((route) => (
+          <button type="button" key={route.id} className={'route-option' + (route.id === activeId ? ' selected' : '')}
+            aria-pressed={route.id === activeId} onClick={() => onSelect(route.id)}>
+            <span className="route-swatch" style={{ backgroundColor: route.color }} />
+            <span className="route-summary">
+              <strong>{duration(route.seconds)}</strong>
+              <span>{route.id === 1 ? 'Самый быстрый из найденных' : 'Маршрут ' + route.id}</span>
+            </span>
+            <span className="route-length">{distance(route.meters)}</span>
+          </button>
+        ))}
+      </div>
+      {active && Number.isFinite(active.baseSeconds) && (
+        <p className="base-time"><Clock3 size={15} /> Базовое время — {duration(active.baseSeconds)}</p>
+      )}
+    </section>
+  );
 }
 
 function App() {
-  const [activeTab, setActiveTab] = useState('routes');
-  const [routes, setRoutes] = useState([]);
-  const [storageReady, setStorageReady] = useState(false);
-  const [storageError, setStorageError] = useState('');
-  const [searchText, setSearchText] = useState('');
-  const [trafficFilter, setTrafficFilter] = useState('all');
-  const [editingRouteId, setEditingRouteId] = useState(null);
+  const [trip, setTrip] = useState(emptyTrip);
+  const [results, setResults] = useState({ routes: [], fallback: null });
+  const [activeId, setActiveId] = useState(1);
+  const [picking, setPicking] = useState(null);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const [demoKey, setDemoKey] = useState('');
+  const [maps, setMaps] = useState(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const request = useRef(null);
+  const mapsKey = configuredKey || demoKey;
 
-  useEffect(() => {
-    let initialRoutes = EXAMPLE_ROUTES;
+  useEffect(() => () => request.current?.abort(), []);
 
-    try {
-      const savedRoutes = window.localStorage.getItem(STORAGE_KEY);
-
-      if (savedRoutes !== null) {
-        const parsedRoutes = JSON.parse(savedRoutes);
-        if (Array.isArray(parsedRoutes)) {
-          initialRoutes = parsedRoutes;
-        }
-      }
-    } catch {
-      setStorageError('Не удалось прочитать сохранённые данные. Загружены примеры маршрутов.');
-    }
-
-    setRoutes(initialRoutes);
-    setStorageReady(true);
+  const clearResults = useCallback(() => {
+    request.current?.abort();
+    request.current = null;
+    setPending(false);
+    setResults({ routes: [], fallback: null });
+    setError('');
   }, []);
 
-  useEffect(() => {
-    if (!storageReady) return;
-
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(routes));
-      setStorageError('');
-    } catch {
-      setStorageError('Не удалось сохранить данные в localStorage браузера.');
+  const choosePoint = useCallback((kind, point) => {
+    if (point && !isBelarusPoint(point)) {
+      setError('Выберите точку в пределах Беларуси.');
+      return;
     }
-  }, [routes, storageReady]);
+    clearResults();
+    setTrip((current) => ({ ...current, [kind]: point }));
+    setPicking(null);
+  }, [clearResults]);
 
-  useEffect(() => {
-    document.title = `Маршруты (${routes.length})`;
-  }, [routes.length]);
+  const chooseOrigin = useCallback((point) => choosePoint('origin', point), [choosePoint]);
+  const chooseDestination = useCallback((point) => choosePoint('destination', point), [choosePoint]);
+  const openSetup = () => setSetupOpen(true);
 
-  const editingRoute = routes.find((route) => route.id === editingRouteId) ?? null;
-  const totalDistanceKm = routes.reduce(
-    (total, route) => total + (Number(route.distanceKm) || 0),
-    0,
-  );
-  const normalizedSearch = searchText.trim().toLocaleLowerCase('ru-RU');
-  const visibleRoutes = routes.filter((route) => {
-    const matchesSearch = [route.origin, route.destination].some((place) =>
-      place.toLocaleLowerCase('ru-RU').includes(normalizedSearch),
-    );
-    const matchesTraffic = trafficFilter === 'all' || route.traffic === trafficFilter;
+  function pickOnMap(kind) {
+    if (!maps) {
+      openSetup();
+      return;
+    }
+    setPicking((current) => current === kind ? null : kind);
+  }
 
-    return matchesSearch && matchesTraffic;
-  });
+  function handleMapClick(point) {
+    if (!picking) return;
+    const label = `Точка на карте · ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+    choosePoint(picking, { ...point, label });
+  }
 
-  function saveRoute(routeData) {
-    if (editingRouteId !== null) {
-      setRoutes((currentRoutes) =>
-        currentRoutes.map((route) =>
-          route.id === editingRouteId ? { ...route, ...routeData } : route,
-        ),
-      );
-      setEditingRouteId(null);
+  function changeTrip(nextTrip) {
+    clearResults();
+    setPicking(null);
+    setTrip(nextTrip);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!trip.origin || !trip.destination) {
+      setError('Укажите, откуда и куда хотите поехать.');
+      return;
+    }
+    if (trip.origin.lat === trip.destination.lat && trip.origin.lng === trip.destination.lng) {
+      setError('Выберите разные точки отправления и прибытия.');
+      return;
+    }
+    if (!mapsKey) {
+      openSetup();
       return;
     }
 
-    setRoutes((currentRoutes) => [
-      { id: crypto.randomUUID(), ...routeData },
-      ...currentRoutes,
-    ]);
-  }
-
-  function deleteRoute(routeId) {
-    setRoutes((currentRoutes) => currentRoutes.filter((route) => route.id !== routeId));
-
-    if (routeId === editingRouteId) {
-      setEditingRouteId(null);
+    clearResults();
+    setPicking(null);
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(true);
+    try {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(17_000)]);
+      const response = await planTrip(trip.origin, trip.destination, demoKey, signal);
+      if (request.current !== controller) return;
+      setResults(response);
+      setActiveId(response.routes[0].id);
+    } catch (reason) {
+      if (request.current === controller) {
+        setError(reason.name === 'TimeoutError'
+          ? 'Google не ответил вовремя. Повторите запрос.'
+          : reason.message || 'Не удалось рассчитать маршрут.');
+      }
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setPending(false);
+      }
     }
   }
 
   return (
-    <div className="app-shell">
+    <>
       <header className="site-header">
         <div className="header-inner">
-          <a className="brand" href="#top" aria-label="Маршруты — на главную">
-            <span className="brand-mark" aria-hidden="true">↗</span>
-            <span>Маршруты</span>
+          <a className="brand" href="/" aria-label="Маршрут.бай, начальная страница">
+            <span className="brand-icon"><Route size={23} strokeWidth={2.2} /></span>
+            <span>Маршрут<span className="brand-domain">.бай</span></span>
           </a>
-          <span className="header-caption">Маршруты и дорожная обстановка</span>
+          <div className="header-actions">
+            <span className="country-label"><MapPin size={16} /> Беларусь</span>
+            {mapsKey
+              ? <span className="connection-state"><span /> Google Maps</span>
+              : <button className="connect-link" type="button" onClick={openSetup}><KeyRound size={16} /> Подключить Google</button>}
+          </div>
         </div>
       </header>
-
-      <main className="page-content" id="top">
-        <nav className="app-tabs" aria-label="Разделы приложения">
-          <button type="button" aria-pressed={activeTab === 'routes'} onClick={() => setActiveTab('routes')}>Мои маршруты</button>
-          <button type="button" aria-pressed={activeTab === 'live'} onClick={() => setActiveTab('live')}>Дорожные сообщения</button>
-        </nav>
-        {activeTab === 'live' ? <TrafficLive /> : <>
-        <section className="hero-panel" aria-labelledby="page-title">
-          <div className="hero-copy">
-            <p className="eyebrow">Личный список поездок</p>
-            <h1 id="page-title">Планируйте маршрут заранее</h1>
-            <p className="hero-description">
-              Добавляйте поездки, следите за уровнем пробок и сохраняйте список в этом браузере.
-            </p>
-          </div>
-          <div className="hero-count" aria-live="polite">
-            <span className="hero-count__number">{routes.length}</span>
-            <span>{getRouteWord(routes.length)} в списке</span>
-          </div>
-          <div className="hero-decoration" aria-hidden="true">
-            <span className="map-line map-line--one" />
-            <span className="map-line map-line--two" />
-            <span className="map-pin map-pin--one" />
-            <span className="map-pin map-pin--two" />
-          </div>
-        </section>
-    
-        <div className="workspace-grid">
-          <aside className="form-panel" aria-labelledby="form-title">
-            <div className="section-heading">
-              <p className="eyebrow">Новый маршрут</p>
-              <h2 id="form-title">{editingRoute ? 'Изменить маршрут' : 'Добавить маршрут'}</h2>
-            </div>
-            <RouteForm
-              key={editingRoute?.id ?? 'new-route'}
-              initialRoute={editingRoute}
-              onSave={saveRoute}
-              onCancel={() => setEditingRouteId(null)}
-            />
-            <p className="storage-note">
-              Данные сохраняются локально в браузере и не отправляются на сервер.
-            </p>
-          </aside>
-
-          <section className="routes-section" aria-labelledby="routes-title">
-            <div className="routes-heading">
-              <div className="section-heading">
-                <p className="eyebrow">Ваши поездки</p>
-                <h2 id="routes-title">Сохранённые маршруты</h2>
-                <p className="route-stat">
-                  Общая длина: <strong>{totalDistanceKm.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} км</strong>
-                </p>
-              </div>
-              <span className="route-count">{visibleRoutes.length} из {routes.length}</span>
-            </div>
-
-            <div className="filters" aria-label="Поиск и фильтрация маршрутов">
-              <label className="search-field">
-                <span className="visually-hidden">Поиск по начальной и конечной точке</span>
-                <span className="search-icon" aria-hidden="true">⌕</span>
-                <input
-                  type="search"
-                  value={searchText}
-                  onChange={(event) => setSearchText(event.target.value)}
-                  placeholder="Найти точку маршрута"
-                />
-              </label>
-              <label className="filter-field">
-                <span className="visually-hidden">Фильтр по уровню пробок</span>
-                <select
-                  value={trafficFilter}
-                  onChange={(event) => setTrafficFilter(event.target.value)}
-                >
-                  <option value="all">Все пробки</option>
-                  <option value="low">Свободно</option>
-                  <option value="medium">Умеренно</option>
-                  <option value="high">Плотно</option>
-                </select>
-              </label>
-            </div>
-
-            {storageError && <p className="storage-error" role="status">{storageError}</p>}
-
-            {!storageReady ? (
-              <div className="empty-state" role="status">Загружаем маршруты…</div>
-            ) : visibleRoutes.length > 0 ? (
-              <div className="route-list" aria-live="polite">
-                {visibleRoutes.map((route) => (
-                  <RouteCard
-                    key={route.id}
-                    route={route}
-                    onEdit={() => setEditingRouteId(route.id)}
-                    onDelete={() => deleteRoute(route.id)}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="empty-state">
-                <span className="empty-state__icon" aria-hidden="true">⌖</span>
-                <h3>{routes.length === 0 ? 'Список пока пуст' : 'Маршруты не найдены'}</h3>
-                <p>
-                  {routes.length === 0
-                    ? 'Добавьте первый маршрут с помощью формы.'
-                    : 'Измените поисковый запрос или выберите другой уровень пробок.'}
-                </p>
-              </div>
-            )}
-          </section>
+      <main className="main-content">
+        <div className="workspace-title">
+          <div><h1>Планировщик поездок</h1><p>Автомобильные маршруты по Беларуси с учётом пробок.</p></div>
+          <span className="travel-mode"><CarFront size={19} /> Автомобиль</span>
         </div>
-        </>}
+        <div className="workspace">
+          <aside className="sidebar">
+            <section className="planner-panel" aria-label="Параметры маршрута">
+              <div className="panel-title"><span><Route size={20} /></span><h2>Построить маршрут</h2></div>
+              <form className="planner-form" onSubmit={submit}>
+                <PointInput kind="origin" label="Откуда" point={trip.origin} maps={maps} picking={picking === 'origin'}
+                  onChoose={chooseOrigin} onClear={() => chooseOrigin(null)} onPick={() => pickOnMap('origin')} />
+                <div className="swap-row">
+                  <span />
+                  <button type="button" className="swap-button" title="Поменять точки местами" aria-label="Поменять точки местами"
+                    disabled={!trip.origin && !trip.destination} onClick={() => changeTrip({ origin: trip.destination, destination: trip.origin })}>
+                    <ArrowDownUp size={16} />
+                  </button>
+                </div>
+                <PointInput kind="destination" label="Куда" point={trip.destination} maps={maps} picking={picking === 'destination'}
+                  onChoose={chooseDestination} onClear={() => chooseDestination(null)} onPick={() => pickOnMap('destination')} />
+                {error && <p className="form-error" role="alert"><CircleAlert size={18} /> {error}</p>}
+                <button className="primary-button plan-button" type="submit" disabled={pending}>
+                  {pending ? 'Рассчитываем маршрут…' : 'Найти маршруты'} <ArrowRight size={20} />
+                </button>
+              </form>
+              <RouteResults routes={results.routes} fallback={results.fallback} activeId={activeId} onSelect={setActiveId} />
+            </section>
+            {!results.routes.length && (
+              <section className="quick-trips">
+                <div className="section-head"><h2>Готовые поездки</h2></div>
+                {quickTrips.map(({ title, subtitle, origin, destination }) => (
+                  <button className="quick-trip" key={title} type="button" onClick={() => changeTrip({ origin, destination })}>
+                    <span className="quick-icon"><Map size={17} /></span>
+                    <span><strong>{title}</strong><small>{subtitle}</small></span>
+                    <ChevronRight className="quick-chevron" size={18} />
+                  </button>
+                ))}
+              </section>
+            )}
+          </aside>
+          <RouteMap mapsKey={mapsKey} routes={results.routes} activeId={activeId}
+            trip={trip} picking={picking} onPick={handleMapClick} onSelectRoute={setActiveId} onSetup={openSetup} onMapsReady={setMaps} />
+        </div>
       </main>
-
-      <footer className="site-footer">
-        <p>Учебный интерфейс управления маршрутами</p>
-        <span>Дорожные сообщения в реальном времени</span>
-      </footer>
-    </div>
+      <GoogleKeyDialog open={setupOpen} onClose={() => setSetupOpen(false)} onConnect={(key) => { setDemoKey(key); setSetupOpen(false); }} />
+    </>
   );
 }
 

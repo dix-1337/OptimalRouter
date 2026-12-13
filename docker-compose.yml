@@ -40,6 +40,7 @@ services:
       DATABASE_URL: >-
         postgres://lab_user:${POSTGRES_PASSWORD:-lab8_local_password}@postgres:5432/route_service
       DB_SYNC: "true"
+      GOOGLE_ROUTES_KEY: ${GOOGLE_ROUTES_KEY:-}
       MONGO_URI: mongodb://mongo:27017/route_service
       JWT_SECRET: ${JWT_SECRET:-lab8-local-secret-change-before-deploy}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
@@ -68,9 +69,11 @@ services:
     build:
       context: .
       dockerfile: client/Dockerfile
+      args:
+        VITE_GOOGLE_MAPS_KEY: ${VITE_GOOGLE_MAPS_KEY:-}
     restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT:-80}:80"
+      - "${FRONTEND_PORT:-8080}:80"
     depends_on:
       backend:
         condition: service_healthy
