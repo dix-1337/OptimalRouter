@@ -11,6 +11,8 @@ export default defineConfig(({ mode }) => {
   const target = settings.COURSEWORK_BACKEND_URL || 'http://127.0.0.1:3001';
   return {
     plugins: [react()],
+    envDir: root,
+    envPrefix: [],
     define: {
       'import.meta.env.VITE_GOOGLE_MAPS_KEY': JSON.stringify(settings.VITE_GOOGLE_MAPS_KEY || ''),
       'import.meta.env.VITE_GOOGLE_MAPS_DEMO_KEY': JSON.stringify(settings.VITE_GOOGLE_MAPS_DEMO_KEY || ''),
