@@ -16,6 +16,7 @@ const routeRoutes = require('./routes/routeRoutes');
 const trafficRoutes = require('./routes/trafficRoutes');
 const plannerRoutes = require('./routes/plannerRoutes');
 const accountRoutes = require('./routes/accountRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 const roadReportRoutes = require('./routes/roadReportRoutes');
 const authRoutes = require('./routes/auth');
 const profileRoutes = require('./routes/profile');
@@ -34,6 +35,7 @@ app.use('/routes', routeRoutes);
 app.use('/traffic', trafficRoutes);
 app.use('/api/planner', plannerRoutes);
 app.use('/api/account', accountRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/road-reports', roadReportRoutes(io.of('/road-reports')));
 app.use('/', pageRoutes);
 

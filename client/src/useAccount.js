@@ -7,12 +7,17 @@ export function useAccount() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const handleBan = () => setUser(null);
+    window.addEventListener('coursework:account-banned', handleBan);
     api('/account/session', { signal: controller.signal }).then((data) => {
       if (!controller.signal.aborted) setUser(data.user);
     }).catch(() => {}).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      window.removeEventListener('coursework:account-banned', handleBan);
+    };
   }, []);
 
   async function signIn(email, password, register) {

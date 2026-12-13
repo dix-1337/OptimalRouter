@@ -1,4 +1,4 @@
-const jwt = require('jsonwebtoken');
+const { banMessage, verifyAccountToken, accountFromToken, publicAccount } = require('./accountAccess');
 
 const sessionCookie = 'route_session';
 
@@ -9,18 +9,17 @@ function cookieOptions(req) {
 function readSession(req) {
   const part = req.headers.cookie?.split(';').map((cookie) => cookie.trim())
     .find((cookie) => cookie.startsWith(sessionCookie + '='));
-  if (!part || !process.env.JWT_SECRET) return null;
-  try {
-    const user = jwt.verify(part.slice(sessionCookie.length + 1), process.env.JWT_SECRET, { algorithms: ['HS256'] });
-    return Number.isSafeInteger(user.id) && user.id > 0 ? user : null;
-  } catch {
-    return null;
-  }
+  return accountFromToken(verifyAccountToken(part?.slice(sessionCookie.length + 1)));
 }
 
-function requireSession(req, res, next) {
-  req.user = readSession(req);
-  if (!req.user) return res.status(401).json({ error: 'Войдите в аккаунт.' });
+async function requireSession(req, res, next) {
+  const account = await readSession(req);
+  if (!account) return res.status(401).json({ error: 'Войдите в аккаунт.' });
+  if (account.ban) {
+    res.clearCookie(sessionCookie, cookieOptions(req));
+    return res.status(403).json({ error: banMessage, code: 'ACCOUNT_BANNED' });
+  }
+  req.user = publicAccount(account);
   next();
 }
 

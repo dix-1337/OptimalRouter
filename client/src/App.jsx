@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownUp, ArrowRight, Bookmark, CarFront, ChevronRight, CircleAlert, Clock3, KeyRound, Map, MapPin, Route, UserRound, X } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, Bookmark, CarFront, ChevronRight, CircleAlert, Clock3, KeyRound, Map, MapPin, Route, Shield, UserRound, X } from 'lucide-react';
 import { isBelarusPoint } from '../../config/belarus.mjs';
 import { distance, duration, planTrip, quickTrips } from './planner.js';
 import PointInput from './components/PointInput.jsx';
 import RouteMap from './components/RouteMap.jsx';
 import AccountDialog from './components/AccountDialog.jsx';
+import AdminPanel from './components/AdminPanel.jsx';
+import { readDemoKey, storeDemoKey } from './demoKey.js';
 import RoadReportDialog from './components/RoadReportDialog.jsx';
 import RouteReportWarnings from './components/RouteReportWarnings.jsx';
 import { reportsNearRoute, routeReportBounds } from './routeNearby.js';
@@ -14,6 +16,7 @@ import { useRoadReports } from './useRoadReports.js';
 import './App.css';
 
 const configuredKey = import.meta.env.VITE_GOOGLE_MAPS_KEY?.trim() || '';
+const configuredDemoKey = import.meta.env.VITE_GOOGLE_MAPS_DEMO_KEY?.trim() || '';
 const emptyTrip = { origin: null, destination: null };
 
 function GoogleKeyDialog({ open, onClose, onConnect }) {
@@ -39,7 +42,7 @@ function GoogleKeyDialog({ open, onClose, onConnect }) {
       <button className="dialog-close" type="button" aria-label="Закрыть" onClick={onClose}><X size={20} /></button>
       <span className="dialog-icon"><KeyRound size={23} /></span>
       <h2 id="key-title">Подключить Google Maps</h2>
-      <p>Введите Google Maps Demo Key. Ключ используется до обновления страницы.</p>
+      <p>Введите Google Maps Demo Key один раз. Планировщик запомнит его в этом браузере.</p>
       <form onSubmit={submit}>
         <label htmlFor="demo-key">Google Maps Demo Key</label>
         <input id="demo-key" type="password" value={value} onChange={(event) => setValue(event.target.value)}
@@ -90,10 +93,11 @@ function App() {
   const [picking, setPicking] = useState(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
-  const [demoKey, setDemoKey] = useState('');
+  const [savedDemoKey, setSavedDemoKey] = useState(readDemoKey);
   const [maps, setMaps] = useState(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [accountMode, setAccountMode] = useState(null);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   const [reportPoint, setReportPoint] = useState(null);
   const [reportsVisible, setReportsVisible] = useState(false);
@@ -113,7 +117,9 @@ function App() {
   const deferredTrip = useRef(null);
   const deferredReport = useRef(false);
   const request = useRef(null);
-  const mapsKey = configuredKey || demoKey;
+  const demoKey = configuredDemoKey || (configuredKey ? '' : savedDemoKey);
+  const mapsKey = demoKey || configuredKey;
+  const usingSavedKey = Boolean(savedDemoKey && !configuredDemoKey && !configuredKey);
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -141,6 +147,17 @@ function App() {
   const chooseOrigin = useCallback((point) => choosePoint('origin', point), [choosePoint]);
   const chooseDestination = useCallback((point) => choosePoint('destination', point), [choosePoint]);
   const openSetup = () => setSetupOpen(true);
+
+  function connectDemoKey(key) {
+    storeDemoKey(key);
+    setSavedDemoKey(key);
+    setSetupOpen(false);
+  }
+
+  function changeDemoKey() {
+    storeDemoKey('');
+    window.location.reload();
+  }
 
   function pickOnMap(kind) {
     if (!maps) {
@@ -293,11 +310,18 @@ function App() {
           <div className="header-actions">
             <span className="country-label"><MapPin size={16} /> Беларусь</span>
             {mapsKey
-              ? <span className="connection-state"><span /> Google Maps</span>
+              ? usingSavedKey
+                ? <button className="connect-link demo-key-button" type="button" onClick={changeDemoKey} aria-label="Сменить демо-ключ">
+                  <KeyRound size={16} /> Ключ</button>
+                : <span className="connection-state"><span /> Google Maps</span>
               : <button className="connect-link" type="button" onClick={openSetup}><KeyRound size={16} /> Подключить Google</button>}
             <button type="button" className="connect-link account-button" onClick={() => setAccountMode('account')} disabled={account.loading}>
               <UserRound size={17} /> {account.user ? 'Аккаунт' : 'Войти'}
             </button>
+            {account.user?.role === 'admin' && (
+              <button type="button" className="connect-link admin-button" aria-label="Панель администратора"
+                onClick={() => setAdminOpen(true)}><Shield size={17} /><span>Админ</span></button>
+            )}
           </div>
         </div>
       </header>
@@ -363,7 +387,8 @@ function App() {
             onStartReport={startReport} />
         </div>
       </main>
-      <GoogleKeyDialog open={setupOpen} onClose={cancelSetup} onConnect={(key) => { setDemoKey(key); setSetupOpen(false); }} />
+      <GoogleKeyDialog open={setupOpen} onClose={cancelSetup} onConnect={connectDemoKey} />
+      {adminOpen && account.user?.role === 'admin' && <AdminPanel onClose={() => setAdminOpen(false)} />}
       {accountMode && (
         <AccountDialog account={account} onClose={() => setAccountMode(null)} onOpenTrip={openSavedTrip}
           onLogin={accountMode === 'report' ? () => { setAccountMode(null); prepareReport(); } : undefined}

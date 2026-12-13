@@ -1,6 +1,7 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
-const { User, SavedTrip } = require('../models');
+const { SavedTrip } = require('../models');
+const { publicAccount } = require('../middleware/accountAccess');
 const { login, register } = require('../controllers/authController');
 const { isBelarusPoint } = require('../config/belarus.mjs');
 const { isGooglePlaceId } = require('../config/googleRoutes.mjs');
@@ -40,9 +41,9 @@ function ownerScope(req) {
 router.use(sameOriginWrites);
 router.get('/session', async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  const session = readSession(req);
-  const user = session && await User.findByPk(session.id, { attributes: ['id', 'email', 'role'] });
-  res.json({ user: user || null });
+  const account = await readSession(req);
+  if (account?.ban) res.clearCookie(sessionCookie, cookieOptions(req));
+  res.json({ user: account && !account.ban ? publicAccount(account) : null });
 });
 
 router.post('/register', limitAuth, (req, res, next) => {

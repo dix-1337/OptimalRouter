@@ -37,7 +37,8 @@ module.exports = function createRoadReportRoutes(namespace) {
   router.use(sameOriginWrites);
 
   async function sendReports(req, res, pointFilter, limit) {
-    const viewer = readSession(req);
+    const account = await readSession(req);
+    const viewer = account?.ban ? null : account;
     const query = RoadReport.find({ expiresAt: { $gt: new Date() }, ...pointFilter }).sort({ createdAt: -1 });
     if (limit) query.limit(limit);
     const reports = await query.lean();

@@ -73,6 +73,7 @@ services:
       dockerfile: client/Dockerfile
       args:
         VITE_GOOGLE_MAPS_KEY: ${VITE_GOOGLE_MAPS_KEY:-}
+        VITE_GOOGLE_MAPS_DEMO_KEY: ${VITE_GOOGLE_MAPS_DEMO_KEY:-}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8080}:80"

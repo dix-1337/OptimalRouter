@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const { User } = require('../models');
+const { User, UserBan } = require('../models');
+const { banMessage } = require('../middleware/accountAccess');
 
 function createToken(user) {
     if (!process.env.JWT_SECRET) {
@@ -126,6 +127,10 @@ async function login(req, res, next, sendSession = null) {
             return res.status(401).json({
                 error: 'Неверный email или пароль',
             });
+        }
+
+        if (await UserBan.findByPk(user.id)) {
+            return res.status(403).json({ error: banMessage, code: 'ACCOUNT_BANNED' });
         }
 
         const token = createToken(user);

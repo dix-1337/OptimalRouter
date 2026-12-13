@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
-export default function PanelDialog({ title, titleId, onClose, children }) {
+export default function PanelDialog({ title, titleId, onClose, className = '', children }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -10,7 +10,7 @@ export default function PanelDialog({ title, titleId, onClose, children }) {
   }, []);
 
   return (
-    <dialog ref={ref} className="key-dialog panel-dialog" aria-labelledby={titleId} onCancel={(event) => {
+    <dialog ref={ref} className={'key-dialog panel-dialog ' + className} aria-labelledby={titleId} onCancel={(event) => {
       event.preventDefault();
       onClose();
     }}>

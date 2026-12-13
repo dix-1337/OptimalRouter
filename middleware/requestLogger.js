@@ -12,6 +12,7 @@ function requestLogger(req, res, next) {
         return next();
     }
 
+    const target = req.originalUrl.split('?')[0];
     const startedAt = Date.now();
 
     res.on('finish', () => {
@@ -19,7 +20,7 @@ function requestLogger(req, res, next) {
 
         const logLine =
             `[${new Date().toISOString()}] ` +
-            `${req.method} ${req.originalUrl} ` +
+            `${req.method} ${target} ` +
             `${res.statusCode} (${duration} ms)`;
 
         // Оставляем вывод в консоль
@@ -37,3 +38,4 @@ function requestLogger(req, res, next) {
 }
 
 module.exports = requestLogger;
+module.exports.logFile = logFile;

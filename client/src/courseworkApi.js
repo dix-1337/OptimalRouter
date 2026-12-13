@@ -8,6 +8,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) {
+    if (data?.code === 'ACCOUNT_BANNED') window.dispatchEvent(new Event('coursework:account-banned'));
     const error = new Error(data?.error || 'Сервис сейчас недоступен. Попробуйте позже.');
     error.status = response.status;
     throw error;
