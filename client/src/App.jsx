@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, ArrowRight, Bookmark, CarFront, ChevronRight, CircleAlert, Clock3, KeyRound, Map, MapPin, Route, UserRound, X } from 'lucide-react';
 import { isBelarusPoint } from '../../config/belarus.mjs';
 import { distance, duration, planTrip, quickTrips } from './planner.js';
@@ -6,6 +6,8 @@ import PointInput from './components/PointInput.jsx';
 import RouteMap from './components/RouteMap.jsx';
 import AccountDialog from './components/AccountDialog.jsx';
 import RoadReportDialog from './components/RoadReportDialog.jsx';
+import RouteReportWarnings from './components/RouteReportWarnings.jsx';
+import { reportsNearRoute, routeReportBounds } from './routeNearby.js';
 import { pointLabel, restoreWaypoint } from './courseworkApi.js';
 import { useAccount } from './useAccount.js';
 import { useRoadReports } from './useRoadReports.js';
@@ -95,8 +97,19 @@ function App() {
   const [saved, setSaved] = useState(false);
   const [reportPoint, setReportPoint] = useState(null);
   const [reportsVisible, setReportsVisible] = useState(false);
+  const [selectedReportId, setSelectedReportId] = useState(null);
+  const [focusedReportPoint, setFocusedReportPoint] = useState(null);
   const account = useAccount();
-  const roadReports = useRoadReports(reportsVisible, account.user?.id);
+  const activePath = results.routes.find((route) => route.id === activeId)?.path;
+  const reportBounds = useMemo(() => routeReportBounds(activePath), [activePath]);
+  const roadReports = useRoadReports(reportsVisible, reportBounds, account.user?.id);
+  const nearbyReports = useMemo(() => reportsNearRoute(activePath, roadReports.routeReports),
+    [activePath, roadReports.routeReports]);
+  const mapReports = useMemo(() => {
+    const reports = new globalThis.Map(roadReports.reports.map((report) => [report.id, report]));
+    nearbyReports.forEach((report) => reports.set(report.id, report));
+    return [...reports.values()];
+  }, [nearbyReports, roadReports.reports]);
   const deferredTrip = useRef(null);
   const deferredReport = useRef(false);
   const request = useRef(null);
@@ -110,6 +123,8 @@ function App() {
     setPending(false);
     setResults({ routes: [], fallback: null });
     setSaved(false);
+    setSelectedReportId(null);
+    setFocusedReportPoint(null);
     setError('');
   }, []);
 
@@ -133,6 +148,18 @@ function App() {
       return;
     }
     setPicking((current) => current === kind ? null : kind);
+  }
+
+  function selectRoute(id) {
+    setActiveId(id);
+    setSelectedReportId(null);
+    setFocusedReportPoint(null);
+  }
+
+  function focusReport(report) {
+    setSelectedReportId(report.id);
+    setFocusedReportPoint({ ...report.point });
+    setPicking(null);
   }
 
   function handleMapClick(point) {
@@ -308,8 +335,12 @@ function App() {
                   {pending ? 'Рассчитываем маршрут…' : 'Найти маршруты'} <ArrowRight size={20} />
                 </button>
               </form>
-              <RouteResults routes={results.routes} fallback={results.fallback} activeId={activeId} onSelect={setActiveId}
+              <RouteResults routes={results.routes} fallback={results.fallback} activeId={activeId} onSelect={selectRoute}
                 onSave={() => setAccountMode('save')} saved={saved} />
+              {activePath && (
+                <RouteReportWarnings reports={nearbyReports} pending={roadReports.routePending}
+                  error={roadReports.routeError} selectedId={selectedReportId} onSelect={focusReport} />
+              )}
             </section>
             {!results.routes.length && (
               <section className="quick-trips">
@@ -325,8 +356,10 @@ function App() {
             )}
           </aside>
           <RouteMap mapsKey={mapsKey} routes={results.routes} activeId={activeId} trafficStatus={trafficOnRoute ? results.trafficStatus : 'off'}
-            trip={trip} picking={picking} onPick={handleMapClick} onSelectRoute={setActiveId} onSetup={openSetup} onMapsReady={handleMapsReady}
-            roadReports={roadReports} reportsVisible={reportsVisible} onToggleReports={() => setReportsVisible(!reportsVisible)}
+            trip={trip} picking={picking} onPick={handleMapClick} onSelectRoute={selectRoute} onSetup={openSetup} onMapsReady={handleMapsReady}
+            reports={mapReports} reportsError={roadReports.error} selectedReportId={selectedReportId}
+            onSelectReport={setSelectedReportId} focusedReportPoint={focusedReportPoint} onRemoveReport={roadReports.removeReport}
+            reportsVisible={reportsVisible} onToggleReports={() => setReportsVisible(!reportsVisible)}
             onStartReport={startReport} />
         </div>
       </main>

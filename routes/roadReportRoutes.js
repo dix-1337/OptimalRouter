@@ -11,6 +11,16 @@ const reportLimit = rateLimit({
   message: { error: 'Подождите минуту перед отправкой следующего сообщения.' },
 });
 
+function parseBounds(value) {
+  if (typeof value !== 'string') return null;
+  const parts = value.split(',');
+  if (parts.length !== 4 || parts.some((part) => !part.trim())) return null;
+  const [south, west, north, east] = parts.map(Number);
+  if ([south, west, north, east].some((coordinate) => !Number.isFinite(coordinate)) ||
+      south < -90 || north > 90 || west < -180 || east > 180 || south >= north || west >= east) return null;
+  return { 'point.lat': { $gte: south, $lte: north }, 'point.lng': { $gte: west, $lte: east } };
+}
+
 function publicReport(row, viewer) {
   return {
     id: String(row._id),
@@ -26,12 +36,20 @@ module.exports = function createRoadReportRoutes(namespace) {
   const router = express.Router();
   router.use(sameOriginWrites);
 
-  router.get('/', async (req, res) => {
+  async function sendReports(req, res, pointFilter, limit) {
     const viewer = readSession(req);
-    const reports = await RoadReport.find({ expiresAt: { $gt: new Date() } })
-      .sort({ createdAt: -1 }).limit(200).lean();
+    const query = RoadReport.find({ expiresAt: { $gt: new Date() }, ...pointFilter }).sort({ createdAt: -1 });
+    if (limit) query.limit(limit);
+    const reports = await query.lean();
     res.set('Cache-Control', 'no-store');
-    res.json({ reports: reports.map((row) => publicReport(row, viewer)) });
+    return res.json({ reports: reports.map((row) => publicReport(row, viewer)) });
+  }
+
+  router.get('/', (req, res) => sendReports(req, res, {}, 200));
+  router.post('/nearby', (req, res) => {
+    const pointFilter = parseBounds(req.body?.bounds);
+    if (!pointFilter) return res.status(400).json({ error: 'Границы области событий заданы неверно.' });
+    return sendReports(req, res, pointFilter);
   });
 
   router.post('/', requireSession, reportLimit, async (req, res) => {

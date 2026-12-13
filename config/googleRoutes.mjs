@@ -18,6 +18,7 @@ function routesRequest(origin, destination, key, signal, trafficOnRoute) {
     routingPreference: 'TRAFFIC_AWARE_OPTIMAL',
     computeAlternativeRoutes: true,
     polylineEncoding: 'GEO_JSON_LINESTRING',
+    polylineQuality: 'HIGH_QUALITY',
   };
   if (trafficOnRoute) body.extraComputations = ['TRAFFIC_ON_POLYLINE'];
 

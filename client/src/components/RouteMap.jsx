@@ -111,7 +111,8 @@ function RouteTrafficLegend({ status, available }) {
 
 export default function RouteMap({
   mapsKey, routes, activeId, trafficStatus, trip, picking, onPick, onSelectRoute, onSetup, onMapsReady,
-  roadReports, reportsVisible, onToggleReports, onStartReport,
+  reports, reportsError, selectedReportId, onSelectReport, focusedReportPoint, onRemoveReport,
+  reportsVisible, onToggleReports, onStartReport,
 }) {
   const canvas = useRef(null);
   const layers = useRef(null);
@@ -119,8 +120,7 @@ export default function RouteMap({
   const [map, setMap] = useState(null);
   const [error, setError] = useState('');
   const [traffic, setTraffic] = useState(false);
-  const [reportId, setReportId] = useState(null);
-  const activeReport = reportsVisible && roadReports.reports.find((report) => report.id === reportId);
+  const activeReport = reports.find((report) => report.id === selectedReportId);
   const activeRoute = routes.find((route) => route.id === activeId);
   const colorRoute = trafficStatus === 'requested';
 
@@ -230,10 +230,18 @@ export default function RouteMap({
   }, [map, error, colorRoute, activeRoute]);
 
   useEffect(() => {
-    if (!map || !reportsVisible || error) return undefined;
-    const markers = roadReports.reports.map((report) => createReportMarker(map, report, setReportId));
+    if (!map || error) return undefined;
+    const markers = reports.map((report) => createReportMarker(map, report, onSelectReport));
     return () => markers.forEach((marker) => marker.setMap(null));
-  }, [map, reportsVisible, roadReports.reports, error]);
+  }, [map, reports, onSelectReport, error]);
+
+  useEffect(() => {
+    if (!map || error || !focusedReportPoint) return;
+    map.panTo(focusedReportPoint);
+    if (window.matchMedia('(max-width: 620px)').matches) {
+      canvas.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [map, focusedReportPoint, error]);
 
   function resetView() {
     map.fitBounds(belarusBounds, 32);
@@ -250,7 +258,7 @@ export default function RouteMap({
           </button>
           <button type="button" className={reportsVisible ? 'traffic-toggle is-active' : 'traffic-toggle'}
             disabled={!map || Boolean(error)} aria-pressed={reportsVisible} onClick={onToggleReports}>
-            <TriangleAlert size={17} /> События
+            <TriangleAlert size={17} /> Все события
           </button>
           <button type="button" className="traffic-toggle" aria-pressed={picking === 'report'} onClick={onStartReport}>
             <Flag size={17} /> Сообщить
@@ -285,9 +293,9 @@ export default function RouteMap({
             {picking === 'report' ? 'Укажите место события на карте' : `Выберите ${picking === 'origin' ? 'начало' : 'конец'} поездки на карте`}
           </div>
         )}
-        {reportsVisible && roadReports.error && <div className="reports-error" role="status">{roadReports.error}</div>}
+        {reportsVisible && reportsError && <div className="reports-error" role="status">{reportsError}</div>}
         {activeReport && <ReportDetails key={activeReport.id} report={activeReport}
-          onClose={() => setReportId(null)} onRemove={roadReports.removeReport} />}
+          onClose={() => onSelectReport(null)} onRemove={onRemoveReport} />}
       </div>
       {map && !error && activeRoute && <RouteTrafficLegend status={trafficStatus} available={activeRoute.traffic.length > 0} />}
     </section>
