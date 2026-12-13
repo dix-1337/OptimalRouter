@@ -4,7 +4,7 @@
 
 ## Запуск
 
-В корне проекта скопируйте `.env.example` в `.env` и задайте свои значения `JWT_SECRET` и `POSTGRES_PASSWORD`. Запустите Docker Desktop, затем выполните команду.
+Если в корне проекта ещё нет `.env`, создайте его из `.env.example`. Задайте свои значения `JWT_SECRET` и `POSTGRES_PASSWORD`. При общем `.env` для нескольких веток можно задать для курсовой `COURSEWORK_JWT_SECRET` и `COURSEWORK_JWT_EXPIRES_IN`. Запустите Docker Desktop, затем выполните команду.
 
 ```powershell
 docker compose -p coursework up --build -d
