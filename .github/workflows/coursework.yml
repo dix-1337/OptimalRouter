@@ -110,7 +110,7 @@ jobs:
           for service in backend frontend; do
             image="$namespace-$service:$GITHUB_SHA"
             docker tag "coursework-test-$service:latest" "$image"
-            docker push "$image"
+            docker image push --platform linux/amd64 "$image"
           done
           echo "COURSEWORK_BACKEND_IMAGE=$namespace-backend:$GITHUB_SHA" >> "$GITHUB_ENV"
           echo "COURSEWORK_FRONTEND_IMAGE=$namespace-frontend:$GITHUB_SHA" >> "$GITHUB_ENV"
