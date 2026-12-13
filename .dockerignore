@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+node_modules
+**/node_modules
+client/dist
+logs/*
+config/config.json
+npm-debug.log*
+
+.github
+playwright-report
+test-results

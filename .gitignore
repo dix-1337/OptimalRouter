@@ -8,3 +8,8 @@ Thumbs.db
 .idea/
 .vscode/
 config/config.json
+*.docx
+*.md
+*.pdf
+/test-results/
+/playwright-report/

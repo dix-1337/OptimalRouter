@@ -1,0 +1,17 @@
+{
+  "rooms": [
+    { "id": "minsk", "name": "Минск · общий канал" },
+    { "id": "center", "name": "Центр Минска" },
+    { "id": "ring-road", "name": "МКАД и выезды" }
+  ],
+  "nameMin": 2,
+  "nameMax": 40,
+  "roadMin": 2,
+  "roadMax": 120,
+  "textMin": 2,
+  "textMax": 500,
+  "delayMax": 1440,
+  "historyLimit": 50,
+  "rateWindowMs": 10000,
+  "rateMax": 5
+}
