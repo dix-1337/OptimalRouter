@@ -20,10 +20,12 @@ export function useAccount() {
     };
   }, []);
 
-  async function signIn(email, password, register) {
-    const body = { email, password };
-    if (register) await api('/account/register', { method: 'POST', body });
-    const data = await api('/account/login', { method: 'POST', body });
+  function register(email, password) {
+    return api('/account/register', { method: 'POST', body: { email, password } });
+  }
+
+  async function signIn(email, password) {
+    const data = await api('/account/login', { method: 'POST', body: { email, password } });
     setUser(data.user);
   }
 
@@ -39,5 +41,5 @@ export function useAccount() {
     });
   }
 
-  return { user, loading, signIn, signOut, saveTrip };
+  return { user, loading, register, signIn, signOut, saveTrip };
 }

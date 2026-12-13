@@ -1,5 +1,6 @@
 const express = require('express');
-const { rateLimit } = require('express-rate-limit');
+const limitAuth = require('../middleware/authRateLimit');
+const { confirmRegistration } = require('../services/emailVerification');
 const { SavedTrip } = require('../models');
 const { publicAccount } = require('../middleware/accountAccess');
 const { login, register } = require('../controllers/authController');
@@ -10,10 +11,6 @@ const {
 } = require('../middleware/courseworkSession');
 
 const router = express.Router();
-const limitAuth = rateLimit({
-  limit: 12, windowMs: 60_000, standardHeaders: 'draft-8', legacyHeaders: false,
-  message: { error: 'Слишком много попыток. Попробуйте через минуту.' },
-});
 
 function cleanText(value, maxLength) {
   if (typeof value !== 'string') return null;
@@ -46,13 +43,14 @@ router.get('/session', async (req, res) => {
   res.json({ user: account && !account.ban ? publicAccount(account) : null });
 });
 
-router.post('/register', limitAuth, (req, res, next) => {
-  const { email, password } = req.body ?? {};
-  if (typeof email !== 'string' || email.length > 254 ||
-      typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
-    return res.status(400).json({ error: 'Проверьте почту и пароль. В пароле должно быть от 8 символов и до 72 байт.' });
+router.post('/register', limitAuth, register);
+
+router.post('/confirm-email', limitAuth, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!await confirmRegistration(req.body?.token)) {
+    return res.status(400).json({ error: 'Ссылка недействительна или устарела. Если аккаунт ещё не создан, повторите регистрацию.' });
   }
-  return register(req, res, next);
+  res.sendStatus(204);
 });
 
 router.post('/login', limitAuth, (req, res, next) => {

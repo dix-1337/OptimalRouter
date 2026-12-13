@@ -3,19 +3,12 @@ import { trafficSegments } from './routeTraffic.js';
 
 export const cityPoints = {
   minsk: { label: 'Минск, ж/д вокзал', lat: 53.8907, lng: 27.5502 },
-  library: { label: 'Минск, Национальная библиотека', lat: 53.9314, lng: 27.6462 },
   brest: { label: 'Брест, привокзальная площадь', lat: 52.1046, lng: 23.6879 },
   grodno: { label: 'Гродно, Советская площадь', lat: 53.6778, lng: 23.8295 },
   gomel: { label: 'Гомель, площадь Ленина', lat: 52.4237, lng: 31.0166 },
   vitebsk: { label: 'Витебск, площадь Победы', lat: 55.1836, lng: 30.2026 },
   mogilev: { label: 'Могилёв, площадь Славы', lat: 53.8944, lng: 30.3306 },
 };
-
-export const quickTrips = [
-  { title: 'Вокзал → Библиотека', subtitle: 'По Минску', origin: cityPoints.minsk, destination: cityPoints.library },
-  { title: 'Минск → Гродно', subtitle: 'Между городами', origin: cityPoints.minsk, destination: cityPoints.grodno },
-  { title: 'Брест → Гомель', subtitle: 'Между городами', origin: cityPoints.brest, destination: cityPoints.gomel },
-];
 
 export const routeColors = ['#1458dd', '#7458aa', '#315d71', '#9d4f87'];
 

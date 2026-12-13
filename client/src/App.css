@@ -18,8 +18,8 @@
 .travel-mode { background: #e8f1ed; }
 .workspace { display: grid; grid-template-columns: minmax(19rem, 22.25rem) minmax(0, 1fr); align-items: start; gap: 1rem; padding-bottom: 1.5rem; }
 .sidebar { min-width: 0; display: grid; gap: 1rem; }
-.planner-panel, .quick-trips, .map-panel { border: 1px solid #dbe5e1; border-radius: 1rem; background: #fff; }
-.planner-panel, .quick-trips { padding: 1.1rem; }
+.planner-panel, .saved-routes-panel, .map-panel { border: 1px solid #dbe5e1; border-radius: 1rem; background: #fff; }
+.planner-panel, .saved-routes-panel { padding: 1.1rem; }
 .panel-title { display: flex; align-items: center; gap: .65rem; margin-bottom: 1.2rem; }
 .panel-title > span { width: 2.2rem; height: 2.2rem; background: #e8f0fc; color: #194bac; }
 .panel-title h2, .section-head h2 { font-size: 1.05rem; font-weight: 800; letter-spacing: -.025em; }
@@ -52,13 +52,7 @@
 .form-error svg { flex: none; margin-top: .1rem; }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .55rem; }
 .section-head > span { color: #53736d; background: #e9f2ee; border-radius: .35rem; padding: .06rem .4rem; font-size: .8rem; }
-.quick-trip { display: flex; align-items: center; width: 100%; text-align: left; gap: .65rem; border: 0; border-radius: .6rem; padding: .55rem .3rem; background: white; color: var(--ink); }
-.quick-trip + .quick-trip { margin-top: .13rem; }
-.quick-trip:hover { background: #f2f7f5; }
-.quick-trip strong { display: block; font-size: .84rem; }
-.quick-trip small { display: block; color: var(--muted); font-size: .73rem; margin-top: .1rem; }
-.quick-icon { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; flex: none; background: #e7f0ec; color: #36645c; border-radius: .48rem; }
-.quick-chevron { margin-left: auto; color: #6d807d; }
+.saved-routes-note, .saved-routes-list > p:not(.dialog-error) { color: var(--muted); font-size: .82rem; }
 .route-results { border-top: 1px solid var(--line); margin-top: 1.1rem; padding-top: .9rem; }
 .route-options { display: grid; gap: .4rem; margin-top: .55rem; }
 .route-option { display: flex; align-items: center; gap: .55rem; text-align: left; width: 100%; padding: .55rem .6rem; border: 1px solid var(--line); border-radius: .65rem; background: #fff; color: var(--ink); }
@@ -98,7 +92,7 @@
 .key-dialog a { display: inline-block; margin-top: .85rem; color: #194bac; font-size: .82rem; }
 @media (max-width: 790px) {
   .workspace { grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.35fr); gap: .7rem; }
-  .planner-panel, .quick-trips { padding: .85rem; }
+  .planner-panel, .saved-routes-panel { padding: .85rem; }
   .map-stage { min-height: 31rem; }
   .map-connect > svg { display: none; }
 }
@@ -112,31 +106,35 @@
   .sidebar { display: contents; }
   .planner-panel { order: 0; }
   .map-panel { order: 1; }
-  .quick-trips { order: 2; }
+  .saved-routes-panel { order: 2; }
   .map-stage { height: min(60dvh, 30rem); min-height: 23rem; }
   .map-connect { left: .55rem; right: .55rem; }
 }
 
-.save-trip { width: 100%; justify-content: center; margin-top: .8rem; }
-.success-note { color: #225d49; margin-top: .4rem; font-size: .79rem; }
 .account-button { white-space: nowrap; }
 .panel-dialog h2 { margin-right: 1.65rem; }
 .dialog-form { display: grid; gap: .45rem; margin-top: .95rem; }
 .dialog-form label { margin-top: .25rem; }
 .dialog-form input, .dialog-form select { margin: 0; border: 1px solid var(--line); border-radius: .6rem; padding: .6rem .7rem; width: 100%; font: inherit; background: white; color: var(--ink); }
+.account-password-field { position: relative; }
+.account-password-field input { padding-right: 2.85rem; }
+.password-toggle { position: absolute; inset: .15rem .15rem .15rem auto; width: 2.45rem; }
+.password-toggle:hover { background: #eef4f1; }
+.panel-dialog .account-notice { color: #225d49; margin-bottom: 0; }
 .dialog-form .primary-button { justify-self: start; margin-top: .4rem; }
 .text-button { display: inline-flex; gap: .4rem; align-items: center; color: #194bac; font-size: .82rem; font-weight: 800; border: 0; padding: .35rem 0; background: transparent; width: fit-content; }
 .text-button:hover:not(:disabled) { text-decoration: underline; }
 .panel-dialog p.dialog-error, .dialog-error { color: #8d3931; margin: .55rem 0 0; font-size: .82rem; }
-.account-summary { display: flex; align-items: center; gap: .5rem; justify-content: space-between; margin: .8rem 0; padding-bottom: .8rem; border-bottom: 1px solid var(--line); }
+.account-summary { display: flex; align-items: center; gap: .5rem; justify-content: space-between; margin-top: .8rem; }
 .account-summary span { font-size: .86rem; overflow-wrap: anywhere; }
-.saved-trips h3 { display: flex; gap: .45rem; align-items: center; font-size: .93rem; margin: .25rem 0 .55rem; }
 .saved-trip-row { display: flex; align-items: center; gap: .45rem; min-width: 0; border: 1px solid var(--line); border-radius: .6rem; padding: .36rem .45rem; margin-bottom: .45rem; }
 .saved-trip-name { display: flex; flex: 1; align-items: center; gap: .5rem; min-width: 0; text-align: left; border: 0; background: transparent; color: var(--ink); padding: .25rem; font-size: .85rem; font-weight: 800; }
 .saved-trip-name svg { flex: none; }
 .saved-trip-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saved-trip-name:hover { text-decoration: underline; }
 .trip-rename { margin-bottom: .55rem; border: 1px solid var(--line); border-radius: .6rem; padding: .55rem; }
+.trip-rename label { display: block; font-size: .82rem; font-weight: 800; }
+.trip-rename input { display: block; width: 100%; margin: .35rem 0 .55rem; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: .55rem; }
 .trip-rename-actions { display: flex; justify-content: flex-start; gap: .5rem; }
 .trip-rename-actions .small-primary { margin-left: 0; }
 .danger-icon { color: #9c3938; }

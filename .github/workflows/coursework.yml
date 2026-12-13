@@ -1,0 +1,130 @@
+name: Курсовая — CI/CD
+
+on:
+  push:
+    branches: [codex/coursework]
+  pull_request:
+    branches: [codex/coursework]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coursework-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Сборка и тестирование
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+
+      - name: Установить зависимости
+        run: |
+          npm ci
+          npm ci --prefix client
+
+      - name: Проверить модули и собрать клиент
+        run: |
+          npm test
+          npm run lint --prefix client
+          npm run build --prefix client
+
+      - name: Установить Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Развернуть тестовый стек
+        run: docker compose -p coursework-test --env-file test/compose.env up -d --wait --wait-timeout 120 --build
+
+      - name: Выполнить браузерные тесты
+        run: npm run test:e2e
+
+      - name: Сохранить отчёт о тестах
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-report
+          path: test-results/e2e.xml
+          if-no-files-found: ignore
+
+      - name: Сохранить проверенные образы
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/codex/coursework'
+        run: docker save coursework-test-backend coursework-test-frontend | gzip > coursework-images.tar.gz
+
+      - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/codex/coursework'
+        with:
+          name: coursework-images
+          path: coursework-images.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+      - name: Показать журналы при ошибке
+        if: failure()
+        run: docker compose -p coursework-test --env-file test/compose.env logs --no-color --tail=80
+
+      - name: Остановить тестовый стек
+        if: always()
+        run: docker compose -p coursework-test --env-file test/compose.env down --volumes
+
+  release:
+    name: Публикация образов и контрольное развёртывание
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/codex/coursework'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: coursework-images
+
+      - name: Войти в реестр GitHub
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Опубликовать проверенные образы
+        run: |
+          docker load -i coursework-images.tar.gz
+          namespace="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for service in backend frontend; do
+            image="$namespace-$service:$GITHUB_SHA"
+            docker tag "coursework-test-$service:latest" "$image"
+            docker push "$image"
+          done
+          echo "COURSEWORK_BACKEND_IMAGE=$namespace-backend:$GITHUB_SHA" >> "$GITHUB_ENV"
+          echo "COURSEWORK_FRONTEND_IMAGE=$namespace-frontend:$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      - name: Развернуть опубликованные образы
+        run: docker compose -p coursework-release --env-file test/compose.env up -d --wait --wait-timeout 120 --no-build --pull always
+
+      - name: Проверить сайт, API и Mailpit
+        run: |
+          curl --fail --silent --show-error --output /dev/null http://127.0.0.1:18080/
+          curl --fail --silent --show-error http://127.0.0.1:18080/health
+          curl --fail --silent --show-error http://127.0.0.1:18080/api/account/session
+          curl --fail --silent --show-error --output /dev/null http://127.0.0.1:18025/
+
+      - name: Остановить контрольное развёртывание
+        if: always()
+        run: docker compose -p coursework-release --env-file test/compose.env down --volumes

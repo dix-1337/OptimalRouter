@@ -1,0 +1,25 @@
+.email-confirmation {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+.email-confirmation-card {
+  width: min(100%, 28rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 1.4rem;
+  background: #fff;
+}
+.email-confirmation-card h1 {
+  font-size: 1.45rem;
+  letter-spacing: -.035em;
+}
+.email-confirmation-card p { margin-top: .6rem; }
+.email-confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-top: 1.1rem;
+}
+.email-confirmation-actions a { text-decoration: none; }

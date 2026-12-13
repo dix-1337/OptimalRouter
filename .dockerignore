@@ -9,3 +9,7 @@ client/dist
 logs/*
 config/config.json
 npm-debug.log*
+
+.github
+playwright-report
+test-results

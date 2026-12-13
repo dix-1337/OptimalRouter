@@ -29,7 +29,21 @@ services:
       timeout: 5s
       retries: 12
 
+  mailpit:
+    image: axllent/mailpit:v1.35.0
+    restart: unless-stopped
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    volumes:
+      - mailpit_data:/data
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    networks:
+      - web
+      - data
+
   backend:
+    image: ${COURSEWORK_BACKEND_IMAGE:-${COMPOSE_PROJECT_NAME:-coursework}-backend}
     build:
       context: .
       dockerfile: Dockerfile
@@ -46,7 +60,9 @@ services:
       MONGO_URI: mongodb://mongo:27017/route_service
       JWT_SECRET: ${COURSEWORK_JWT_SECRET:-${JWT_SECRET:-lab8-local-secret-change-before-deploy}}
       JWT_EXPIRES_IN: ${COURSEWORK_JWT_EXPIRES_IN:-${JWT_EXPIRES_IN:-1d}}
-      CLIENT_URL: http://127.0.0.1:${FRONTEND_PORT:-8080}
+      CLIENT_URL: ${CLIENT_URL:-http://127.0.0.1:${FRONTEND_PORT:-8080}}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
     ports:
       - "127.0.0.1:${BACKEND_PORT:-3001}:3000"
     volumes:
@@ -56,6 +72,8 @@ services:
         condition: service_healthy
       mongo:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     networks:
       - web
       - app
@@ -68,6 +86,7 @@ services:
       start_period: 15s
 
   frontend:
+    image: ${COURSEWORK_FRONTEND_IMAGE:-${COMPOSE_PROJECT_NAME:-coursework}-frontend}
     build:
       context: .
       dockerfile: client/Dockerfile
@@ -94,6 +113,7 @@ volumes:
   postgres_data:
   mongo_data:
   app_logs:
+  mailpit_data:
 
 networks:
   web:

@@ -14,6 +14,7 @@ ENV VITE_GOOGLE_MAPS_DEMO_KEY=$VITE_GOOGLE_MAPS_DEMO_KEY
 RUN npm run build
 
 FROM nginx:alpine
+LABEL org.opencontainers.image.source="https://github.com/dix-1337/OptimalRouter"
 COPY --from=builder /workspace/client/dist /usr/share/nginx/html
 COPY client/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

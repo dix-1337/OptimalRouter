@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownUp, ArrowRight, Bookmark, CarFront, ChevronRight, CircleAlert, Clock3, KeyRound, Map, MapPin, Route, Shield, UserRound, X } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, CarFront, CircleAlert, Clock3, KeyRound, MapPin, Plus, Route, Shield, UserRound, X } from 'lucide-react';
 import { isBelarusPoint } from '../../config/belarus.mjs';
-import { distance, duration, planTrip, quickTrips } from './planner.js';
+import { distance, duration, planTrip } from './planner.js';
 import PointInput from './components/PointInput.jsx';
 import RouteMap from './components/RouteMap.jsx';
 import AccountDialog from './components/AccountDialog.jsx';
+import SavedTrips from './components/SavedTrips.jsx';
 import AdminPanel from './components/AdminPanel.jsx';
 import { readDemoKey, storeDemoKey } from './demoKey.js';
 import RoadReportDialog from './components/RoadReportDialog.jsx';
@@ -54,7 +55,7 @@ function GoogleKeyDialog({ open, onClose, onConnect }) {
   );
 }
 
-function RouteResults({ routes, fallback, activeId, onSelect, onSave, saved }) {
+function RouteResults({ routes, fallback, activeId, onSelect }) {
   const active = routes.find((route) => route.id === activeId);
   if (!routes.length) return null;
   return (
@@ -77,10 +78,6 @@ function RouteResults({ routes, fallback, activeId, onSelect, onSave, saved }) {
       {active && Number.isFinite(active.baseSeconds) && (
         <p className="base-time"><Clock3 size={15} /> Базовое время — {duration(active.baseSeconds)}</p>
       )}
-      <button className="connect-link save-trip" type="button" onClick={onSave}>
-        <Bookmark size={16} /> Сохранить поездку
-      </button>
-      {saved && <p className="success-note" role="status">Поездка сохранена в аккаунте.</p>}
     </section>
   );
 }
@@ -98,7 +95,8 @@ function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [accountMode, setAccountMode] = useState(null);
   const [adminOpen, setAdminOpen] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [savedTripsRevision, setSavedTripsRevision] = useState(0);
+  const plannerTitle = useRef(null);
   const [reportPoint, setReportPoint] = useState(null);
   const [reportsVisible, setReportsVisible] = useState(false);
   const [selectedReportId, setSelectedReportId] = useState(null);
@@ -128,7 +126,6 @@ function App() {
     request.current = null;
     setPending(false);
     setResults({ routes: [], fallback: null });
-    setSaved(false);
     setSelectedReportId(null);
     setFocusedReportPoint(null);
     setError('');
@@ -205,14 +202,30 @@ function App() {
     void buildTrip(trip);
   }
 
-  async function buildTrip(selectedTrip) {
+  function validateTrip(selectedTrip) {
     const { origin, destination } = selectedTrip;
-    if (!origin || !destination) {
-      setError('Укажите, откуда и куда хотите поехать.');
+    if (!origin || !destination) return 'Укажите, откуда и куда хотите поехать.';
+    if (origin.lat === destination.lat && origin.lng === destination.lng) {
+      return 'Выберите разные точки отправления и прибытия.';
+    }
+    return '';
+  }
+
+  function addTrip() {
+    const problem = validateTrip(trip);
+    setError(problem);
+    if (problem) {
+      plannerTitle.current.focus();
       return;
     }
-    if (origin.lat === destination.lat && origin.lng === destination.lng) {
-      setError('Выберите разные точки отправления и прибытия.');
+    setAccountMode('save');
+  }
+
+  async function buildTrip(selectedTrip) {
+    const { origin, destination } = selectedTrip;
+    const problem = validateTrip(selectedTrip);
+    if (problem) {
+      setError(problem);
       return;
     }
     if (!mapsKey) {
@@ -248,8 +261,7 @@ function App() {
   async function openSavedTrip(entry, library = maps) {
     if (!library && (entry.origin.placeId || entry.destination.placeId)) {
       deferredTrip.current = entry;
-      setAccountMode(null);
-      openSetup();
+      if (!mapsKey) openSetup();
       return;
     }
     const [origin, destination] = await Promise.all([
@@ -257,7 +269,6 @@ function App() {
       restoreWaypoint(entry.destination, library),
     ]);
     const nextTrip = { origin, destination };
-    setAccountMode(null);
     changeTrip(nextTrip);
     void buildTrip(nextTrip);
   }
@@ -333,7 +344,7 @@ function App() {
         <div className="workspace">
           <aside className="sidebar">
             <section className="planner-panel" aria-label="Параметры маршрута">
-              <div className="panel-title"><span><Route size={20} /></span><h2>Построить маршрут</h2></div>
+              <div className="panel-title"><span><Route size={20} /></span><h2 ref={plannerTitle} tabIndex={-1}>Построить маршрут</h2></div>
               <form className="planner-form" onSubmit={submit}>
                 <PointInput kind="origin" label="Откуда" point={trip.origin} maps={maps} picking={picking === 'origin'}
                   onChoose={chooseOrigin} onClear={() => chooseOrigin(null)} onPick={() => pickOnMap('origin')} />
@@ -359,25 +370,23 @@ function App() {
                   {pending ? 'Рассчитываем маршрут…' : 'Найти маршруты'} <ArrowRight size={20} />
                 </button>
               </form>
-              <RouteResults routes={results.routes} fallback={results.fallback} activeId={activeId} onSelect={selectRoute}
-                onSave={() => setAccountMode('save')} saved={saved} />
+              <RouteResults routes={results.routes} fallback={results.fallback} activeId={activeId} onSelect={selectRoute} />
               {activePath && (
                 <RouteReportWarnings reports={nearbyReports} pending={roadReports.routePending}
                   error={roadReports.routeError} selectedId={selectedReportId} onSelect={focusReport} />
               )}
             </section>
-            {!results.routes.length && (
-              <section className="quick-trips">
-                <div className="section-head"><h2>Готовые поездки</h2></div>
-                {quickTrips.map(({ title, subtitle, origin, destination }) => (
-                  <button className="quick-trip" key={title} type="button" onClick={() => changeTrip({ origin, destination })}>
-                    <span className="quick-icon"><Map size={17} /></span>
-                    <span><strong>{title}</strong><small>{subtitle}</small></span>
-                    <ChevronRight className="quick-chevron" size={18} />
-                  </button>
-                ))}
-              </section>
-            )}
+            <section className="saved-routes-panel" aria-labelledby="saved-routes-title">
+              <div className="section-head">
+                <h2 id="saved-routes-title">Мои маршруты</h2>
+                <button className="connect-link" type="button" onClick={addTrip} disabled={account.loading}>
+                  <Plus size={16} /> Добавить маршрут
+                </button>
+              </div>
+              {account.loading ? <p className="saved-routes-note" role="status">Загружаем аккаунт…</p>
+                : account.user ? <SavedTrips key={account.user.id} onOpenTrip={openSavedTrip} revision={savedTripsRevision} />
+                : <p className="saved-routes-note">Войдите, чтобы сохранять и открывать свои маршруты.</p>}
+            </section>
           </aside>
           <RouteMap mapsKey={mapsKey} routes={results.routes} activeId={activeId} trafficStatus={trafficOnRoute ? results.trafficStatus : 'off'}
             trip={trip} picking={picking} onPick={handleMapClick} onSelectRoute={selectRoute} onSetup={openSetup} onMapsReady={handleMapsReady}
@@ -390,9 +399,9 @@ function App() {
       <GoogleKeyDialog open={setupOpen} onClose={cancelSetup} onConnect={connectDemoKey} />
       {adminOpen && account.user?.role === 'admin' && <AdminPanel onClose={() => setAdminOpen(false)} />}
       {accountMode && (
-        <AccountDialog account={account} onClose={() => setAccountMode(null)} onOpenTrip={openSavedTrip}
+        <AccountDialog account={account} onClose={() => setAccountMode(null)}
           onLogin={accountMode === 'report' ? () => { setAccountMode(null); prepareReport(); } : undefined}
-          saveTrip={accountMode === 'save' ? trip : null} onSave={() => { setSaved(true); setAccountMode(null); }} />
+          saveTrip={accountMode === 'save' ? trip : null} onSave={() => { setSavedTripsRevision((current) => current + 1); setAccountMode(null); }} />
       )}
       {reportPoint && <RoadReportDialog point={reportPoint} onPublish={roadReports.postReport} onClose={() => setReportPoint(null)} />}
     </>
