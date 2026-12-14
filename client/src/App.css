@@ -35,6 +35,7 @@
 .point-value.placeholder { color: #697b81; text-align: left; }
 .point-value.placeholder:hover { background: #eaf3f0; }
 .address-slot gmp-place-autocomplete { width: 100%; color-scheme: light; }
+.waypoint-favorite { width: 100%; margin-top: .35rem; padding: .38rem .55rem; border: 1px solid var(--line); border-radius: .55rem; background: white; color: #294d53; font: inherit; font-size: .79rem; }
 .point-pick, .swap-button, .icon-inline, .map-reset, .dialog-close { display: grid; place-items: center; color: #36575c; border: 1px solid var(--line); background: white; border-radius: .6rem; }
 .point-pick[aria-pressed=true] { border-color: #91aff1; background: #e6efff; color: #124ab6; }
 .icon-inline { border: 0; padding: .15rem; background: transparent; }
@@ -137,6 +138,12 @@
 .trip-rename input { display: block; width: 100%; margin: .35rem 0 .55rem; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: .55rem; }
 .trip-rename-actions { display: flex; justify-content: flex-start; gap: .5rem; }
 .trip-rename-actions .small-primary { margin-left: 0; }
+.favorite-coordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.favorite-form > .connect-link { margin-bottom: .55rem; }
+.favorite-place-name { display: flex; align-items: center; gap: .5rem; min-width: 0; flex: 1; padding: .25rem; font-size: .85rem; }
+.favorite-place-name svg { flex: none; }
+.favorite-place-name > span { min-width: 0; overflow-wrap: anywhere; }
+.favorite-place-name small { display: block; color: var(--muted); font-size: .73rem; }
 .danger-icon { color: #9c3938; }
 .map-actions { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
 .report-marker { display: grid; place-items: center; position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid white; background: #ad472f; color: #fff; box-shadow: 0 1px 5px #172f3980; font-weight: 800; line-height: 1; }
@@ -147,6 +154,7 @@
 .map-report-card strong { display: flex; gap: .4rem; align-items: center; margin-right: 1.4rem; font-size: .86rem; }
 .map-report-card p, .map-report-card small { margin-top: .3rem; font-size: .79rem; overflow-wrap: anywhere; }
 .map-report-card small { display: block; color: var(--muted); }
+.report-actions { display: flex; flex-wrap: wrap; column-gap: .85rem; margin-top: .25rem; }
 .report-close { position: absolute; right: .35rem; top: .35rem; }
 .reports-error { bottom: 1.45rem; font-size: .78rem; }
 @media (max-width: 620px) {

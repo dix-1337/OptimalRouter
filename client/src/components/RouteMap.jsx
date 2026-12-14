@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CarFront, CircleAlert, Flag, LocateFixed, MapPin, TrafficCone, Trash2, TriangleAlert, X } from 'lucide-react';
+import { CarFront, CircleAlert, Flag, LocateFixed, MapPin, Pencil, TrafficCone, Trash2, TriangleAlert, X } from 'lucide-react';
 import { categories } from '../../../config/roadReports.json';
 import { belarusBounds } from '../../../config/belarus.mjs';
 import { loadGoogleMaps } from '../googleMaps.js';
@@ -8,6 +8,12 @@ import CountryPreview from './CountryPreview.jsx';
 
 const center = { lat: 53.75, lng: 27.97 };
 const startingZoom = 7;
+const pickHint = {
+  report: 'Укажите место события на карте',
+  favorite: 'Укажите избранное место на карте',
+  origin: 'Выберите начало поездки на карте',
+  destination: 'Выберите конец поездки на карте',
+};
 
 function createMapMarker(map, point, element, interactive = false) {
   const { OverlayView } = window.google.maps;
@@ -56,7 +62,7 @@ function createReportMarker(map, report, onSelect) {
   return createMapMarker(map, report.point, pin, true);
 }
 
-function ReportDetails({ report, onClose, onRemove }) {
+function ReportDetails({ report, onClose, onEdit, onRemove }) {
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState('');
 
@@ -78,11 +84,14 @@ function ReportDetails({ report, onClose, onRemove }) {
       <strong><TriangleAlert size={18} /> {categories[report.category]}</strong>
       {report.note && <p>{report.note}</p>}
       <small>До {new Intl.DateTimeFormat('ru-BY', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Minsk' }).format(new Date(report.expiresAt))} по Минску</small>
-      {report.manageable && (
-        <button type="button" className="text-button danger-icon" onClick={remove} disabled={removing}>
+      <div className="report-actions">
+        {report.editable && <button type="button" className="text-button" onClick={() => onEdit(report)} disabled={removing}>
+          <Pencil size={15} /> Изменить отметку
+        </button>}
+        {report.manageable && <button type="button" className="text-button danger-icon" onClick={remove} disabled={removing}>
           <Trash2 size={15} /> Снять отметку
-        </button>
-      )}
+        </button>}
+      </div>
       {error && <p className="dialog-error" role="alert">{error}</p>}
     </aside>
   );
@@ -111,7 +120,7 @@ function RouteTrafficLegend({ status, available }) {
 
 export default function RouteMap({
   mapsKey, routes, activeId, trafficStatus, trip, picking, onPick, onSelectRoute, onSetup, onMapsReady,
-  reports, reportsError, selectedReportId, onSelectReport, focusedReportPoint, onRemoveReport,
+  reports, reportsError, selectedReportId, onSelectReport, focusedReportPoint, onEditReport, onRemoveReport,
   reportsVisible, onToggleReports, onStartReport,
 }) {
   const canvas = useRef(null);
@@ -243,6 +252,12 @@ export default function RouteMap({
     }
   }, [map, focusedReportPoint, error]);
 
+  useEffect(() => {
+    if (picking === 'favorite' && map && !error) {
+      canvas.current.scrollIntoView({ block: 'nearest' });
+    }
+  }, [picking, map, error]);
+
   function resetView() {
     map.fitBounds(belarusBounds, 32);
   }
@@ -290,12 +305,12 @@ export default function RouteMap({
         )}
         {picking && map && !error && (
           <div className="pick-banner" role="status">
-            {picking === 'report' ? 'Укажите место события на карте' : `Выберите ${picking === 'origin' ? 'начало' : 'конец'} поездки на карте`}
+            {pickHint[picking]}
           </div>
         )}
         {reportsVisible && reportsError && <div className="reports-error" role="status">{reportsError}</div>}
         {activeReport && <ReportDetails key={activeReport.id} report={activeReport}
-          onClose={() => onSelectReport(null)} onRemove={onRemoveReport} />}
+          onClose={() => onSelectReport(null)} onEdit={onEditReport} onRemove={onRemoveReport} />}
       </div>
       {map && !error && activeRoute && <RouteTrafficLegend status={trafficStatus} available={activeRoute.traffic.length > 0} />}
     </section>

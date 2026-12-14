@@ -70,6 +70,17 @@ export function useRoadReports(showAll, bounds, userId) {
     await refresh.current?.();
   }
 
+  async function editReport(id, data) {
+    const { report } = await api('/road-reports/' + id, { method: 'PATCH', body: data });
+    const replace = (snapshot) => snapshot && {
+      ...snapshot,
+      reports: snapshot.reports.map((current) => current.id === id ? report : current),
+    };
+    setAll(replace);
+    setAroundRoute(replace);
+    await refresh.current?.();
+  }
+
   async function removeReport(id) {
     await api('/road-reports/' + id, { method: 'DELETE' });
     setAll((snapshot) => removeReportLocally(id, snapshot));
@@ -85,6 +96,7 @@ export function useRoadReports(showAll, bounds, userId) {
     routeError: routeSnapshot?.error ?? '',
     routePending: Boolean(bounds && !routeSnapshot),
     postReport,
+    editReport,
     removeReport,
   };
 }

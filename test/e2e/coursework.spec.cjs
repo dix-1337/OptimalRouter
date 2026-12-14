@@ -30,7 +30,7 @@ async function addVerifiedAccount(request, account) {
   expect((await request.post('/api/account/confirm-email', { data: { token: link.hash.slice(1) } })).status()).toBe(204);
 }
 
-test('регистрация, сохранённый маршрут, живые отметки и модерация', async ({ page, browser, baseURL }) => {
+test('регистрация, сохранённый маршрут, редактирование отметки и модерация', async ({ page, browser, baseURL }) => {
   const driver = credentials();
   const admin = credentials();
   const adminContext = await browser.newContext({ baseURL });
@@ -83,6 +83,15 @@ test('регистрация, сохранённый маршрут, живые 
     execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'backend', 'node', 'scripts/grant-admin.js', admin.email]);
     expect((await reader.request.post('/api/account/login', { data: admin })).status()).toBe(200);
     expect((await reader.request.delete('/api/account/trips/' + trips[0].id)).status()).toBe(404);
+    const favorite = { name: 'Личное место', point: origin };
+    const created = await page.request.post('/api/account/places', { data: favorite });
+    expect(created.status()).toBe(201);
+    const { place } = await created.json();
+    const placeUrl = '/api/account/places/' + place.id;
+    expect(await (await reader.request.get('/api/account/places')).json()).toEqual({ places: [] });
+    expect((await reader.request.put(placeUrl, { data: favorite })).status()).toBe(404);
+    expect((await reader.request.delete(placeUrl)).status()).toBe(404);
+    expect((await page.request.delete(placeUrl)).status()).toBe(204);
 
     await page.reload();
     await expect(saved.getByRole('button', { name: 'Рабочий маршрут', exact: true })).toBeVisible();
@@ -110,13 +119,33 @@ test('регистрация, сохранённый маршрут, живые 
     await expect(pin).toBeVisible();
     await expect(page.getByRole('region', { name: 'События рядом с маршрутом' })).toContainText('Тестовое перекрытие');
 
+    const { reports } = await (await page.request.get('/api/road-reports')).json();
+    const original = reports.find((report) => report.note === 'Тестовое перекрытие' && report.editable);
+    const reportUrl = '/api/road-reports/' + original.id;
+    expect((await reader.request.patch(reportUrl, { data: { note: 'Чужая правка' } })).status()).toBe(404);
+    expect((await page.request.patch(reportUrl, { data: { category: 'invalid' } })).status()).toBe(400);
+
+    await page.getByRole('region', { name: 'События рядом с маршрутом' }).getByText('Тестовое перекрытие').click();
+    await page.getByRole('button', { name: 'Изменить отметку' }).click();
+    const editor = page.getByRole('dialog', { name: 'Редактировать дорожное событие' });
+    await expect(editor.getByLabel('Короткое описание')).toHaveValue('Тестовое перекрытие');
+    await editor.getByLabel('Тип события').selectOption('works');
+    await editor.getByLabel('Короткое описание').fill('Новая информация о ремонте');
+    await editor.getByRole('button', { name: 'Сохранить изменения' }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'Дорожные работы', exact: true })).toBeVisible();
+    const { reports: updated } = await (await page.request.get('/api/road-reports')).json();
+    expect(updated.find((report) => report.id === original.id)).toMatchObject({
+      category: 'works', note: 'Новая информация о ремонте', point: original.point, expiresAt: original.expiresAt,
+    });
+
     await reader.getByRole('button', { name: 'Панель администратора' }).click();
     const panel = reader.getByRole('dialog', { name: 'Панель администратора' });
     await panel.getByRole('button', { name: 'Дорожные события', exact: true }).click();
-    const event = panel.getByRole('row').filter({ hasText: 'Тестовое перекрытие' });
+    const event = panel.getByRole('row').filter({ hasText: 'Новая информация о ремонте' });
     await event.getByRole('button', { name: 'Снять отметку' }).click();
     await expect(event).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'События рядом с маршрутом' })).not.toContainText('Тестовое перекрытие');
+    await expect(page.getByRole('region', { name: 'События рядом с маршрутом' })).not.toContainText('Новая информация о ремонте');
 
     await panel.getByRole('button', { name: 'Пользователи', exact: true }).click();
     const row = panel.getByRole('row').filter({ hasText: driver.email });
@@ -143,6 +172,47 @@ test('регистрация, сохранённый маршрут, живые 
   } finally {
     await adminContext.close();
   }
+});
+
+test('избранное место сохраняется, редактируется, подставляется в маршрут и удаляется', async ({ page }) => {
+  const driver = credentials();
+  expect((await page.request.get('/api/account/places')).status()).toBe(401);
+  await addVerifiedAccount(page.request, driver);
+  expect((await page.request.post('/api/account/login', { data: driver })).status()).toBe(200);
+  const googleCalls = await mockGoogle(page);
+  await page.goto('/');
+  await setupMap(page);
+  const favorite = page.getByRole('region', { name: 'Избранные места' });
+  await favorite.getByRole('button', { name: 'Добавить место' }).click();
+  await favorite.getByLabel('Название места').fill('Дом');
+  await favorite.getByRole('button', { name: 'Указать место на карте' }).click();
+  await page.evaluate((point) => window.mapFixture.click({ latLng: { toJSON: () => point } }), origin);
+  await expect(favorite.getByLabel('Широта')).toHaveValue(String(origin.lat));
+  await favorite.getByRole('button', { name: 'Сохранить место' }).click();
+  await expect(favorite.getByText('Дом', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(favorite.getByText('Дом', { exact: true })).toBeVisible();
+  const { places: [place] } = await (await page.request.get('/api/account/places')).json();
+  const url = '/api/account/places/' + place.id;
+  expect((await page.request.put(url, { data: { name: 'Дом', point: { lat: 0, lng: 0 } } })).status()).toBe(400);
+
+  await favorite.getByRole('button', { name: 'Изменить место Дом' }).click();
+  await favorite.getByLabel('Название места').fill('Дом после переезда');
+  await favorite.getByLabel('Долгота').fill(String(near.lng));
+  await favorite.getByRole('button', { name: 'Сохранить место' }).click();
+  await expect(favorite.getByText('Дом после переезда', { exact: true })).toBeVisible();
+  await page.waitForFunction(() => window.mapFixture?.click);
+  await page.getByLabel('Из избранного: Откуда', { exact: true }).selectOption(String(place.id));
+  await pick(page, 'Куда', destination);
+  await page.getByRole('button', { name: 'Найти маршруты', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Варианты маршрута' })).toBeVisible();
+  expect(googleCalls[0].origin.location.latLng).toMatchObject({ latitude: origin.lat, longitude: near.lng });
+
+  await favorite.getByRole('button', { name: 'Удалить место Дом после переезда' }).click();
+  await expect(favorite.getByText('Дом после переезда', { exact: true })).toHaveCount(0);
+  expect(await (await page.request.get('/api/account/places')).json()).toEqual({ places: [] });
+  await expect(page.getByRole('button', { name: 'Очистить: Откуда' })).toBeVisible();
 });
 
 for (const allowTraffic of [true, false]) {

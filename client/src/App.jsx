@@ -6,6 +6,7 @@ import PointInput from './components/PointInput.jsx';
 import RouteMap from './components/RouteMap.jsx';
 import AccountDialog from './components/AccountDialog.jsx';
 import SavedTrips from './components/SavedTrips.jsx';
+import FavoritePlaces from './components/FavoritePlaces.jsx';
 import AdminPanel from './components/AdminPanel.jsx';
 import { readDemoKey, storeDemoKey } from './demoKey.js';
 import RoadReportDialog from './components/RoadReportDialog.jsx';
@@ -13,6 +14,7 @@ import RouteReportWarnings from './components/RouteReportWarnings.jsx';
 import { reportsNearRoute, routeReportBounds } from './routeNearby.js';
 import { pointLabel, restoreWaypoint } from './courseworkApi.js';
 import { useAccount } from './useAccount.js';
+import { useFavoritePlaces } from './useFavoritePlaces.js';
 import { useRoadReports } from './useRoadReports.js';
 import './App.css';
 
@@ -97,14 +99,19 @@ function App() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [savedTripsRevision, setSavedTripsRevision] = useState(0);
   const plannerTitle = useRef(null);
-  const [reportPoint, setReportPoint] = useState(null);
+  const [reportDraft, setReportDraft] = useState(null);
+  const [favoriteDraft, setFavoriteDraft] = useState(null);
   const [reportsVisible, setReportsVisible] = useState(false);
   const [selectedReportId, setSelectedReportId] = useState(null);
   const [focusedReportPoint, setFocusedReportPoint] = useState(null);
   const account = useAccount();
+  const userId = account.user?.id;
+  const favorites = useFavoritePlaces(userId);
+  const activeFavoriteDraft = favoriteDraft?.ownerId === userId ? favoriteDraft : null;
+  const activeReportDraft = reportDraft?.ownerId === userId ? reportDraft : null;
   const activePath = results.routes.find((route) => route.id === activeId)?.path;
   const reportBounds = useMemo(() => routeReportBounds(activePath), [activePath]);
-  const roadReports = useRoadReports(reportsVisible, reportBounds, account.user?.id);
+  const roadReports = useRoadReports(reportsVisible, reportBounds, userId);
   const nearbyReports = useMemo(() => reportsNearRoute(activePath, roadReports.routeReports),
     [activePath, roadReports.routeReports]);
   const mapReports = useMemo(() => {
@@ -176,16 +183,25 @@ function App() {
     setPicking(null);
   }
 
+  function changeFavoriteDraft(draft) {
+    setFavoriteDraft(draft ? { ...draft, ownerId: userId } : null);
+    if (!draft) setPicking((current) => current === 'favorite' ? null : current);
+  }
+
   function handleMapClick(point) {
     if (!picking) return;
-    if (picking === 'report') {
+    if (picking === 'report' || picking === 'favorite') {
       if (!isBelarusPoint(point)) {
         setError('Выберите точку в пределах Беларуси.');
         return;
       }
       setError('');
       setPicking(null);
-      setReportPoint(point);
+      if (picking === 'report' && userId) setReportDraft({ point, ownerId: userId });
+      if (picking === 'favorite' && activeFavoriteDraft) {
+        setFavoriteDraft({ ...activeFavoriteDraft, lat: String(point.lat), lng: String(point.lng) });
+        document.getElementById('favorite-name')?.focus();
+      }
       return;
     }
     choosePoint(picking, { ...point, label: pointLabel(point) });
@@ -347,7 +363,7 @@ function App() {
               <div className="panel-title"><span><Route size={20} /></span><h2 ref={plannerTitle} tabIndex={-1}>Построить маршрут</h2></div>
               <form className="planner-form" onSubmit={submit}>
                 <PointInput kind="origin" label="Откуда" point={trip.origin} maps={maps} picking={picking === 'origin'}
-                  onChoose={chooseOrigin} onClear={() => chooseOrigin(null)} onPick={() => pickOnMap('origin')} />
+                  favorites={favorites.places} onChoose={chooseOrigin} onClear={() => chooseOrigin(null)} onPick={() => pickOnMap('origin')} />
                 <div className="swap-row">
                   <span />
                   <button type="button" className="swap-button" title="Поменять точки местами" aria-label="Поменять точки местами"
@@ -356,7 +372,7 @@ function App() {
                   </button>
                 </div>
                 <PointInput kind="destination" label="Куда" point={trip.destination} maps={maps} picking={picking === 'destination'}
-                  onChoose={chooseDestination} onClear={() => chooseDestination(null)} onPick={() => pickOnMap('destination')} />
+                  favorites={favorites.places} onChoose={chooseDestination} onClear={() => chooseDestination(null)} onPick={() => pickOnMap('destination')} />
                 <label className="route-traffic-option">
                   <input type="checkbox" checked={trafficOnRoute} disabled={pending}
                     onChange={(event) => setTrafficOnRoute(event.target.checked)} />
@@ -387,11 +403,14 @@ function App() {
                 : account.user ? <SavedTrips key={account.user.id} onOpenTrip={openSavedTrip} revision={savedTripsRevision} />
                 : <p className="saved-routes-note">Войдите, чтобы сохранять и открывать свои маршруты.</p>}
             </section>
+            {account.user && <FavoritePlaces key={userId} favorites={favorites} draft={activeFavoriteDraft}
+              picking={picking === 'favorite'} onChange={changeFavoriteDraft} onPick={() => pickOnMap('favorite')} />}
           </aside>
           <RouteMap mapsKey={mapsKey} routes={results.routes} activeId={activeId} trafficStatus={trafficOnRoute ? results.trafficStatus : 'off'}
             trip={trip} picking={picking} onPick={handleMapClick} onSelectRoute={selectRoute} onSetup={openSetup} onMapsReady={handleMapsReady}
             reports={mapReports} reportsError={roadReports.error} selectedReportId={selectedReportId}
             onSelectReport={setSelectedReportId} focusedReportPoint={focusedReportPoint} onRemoveReport={roadReports.removeReport}
+            onEditReport={(report) => setReportDraft({ report, ownerId: userId })}
             reportsVisible={reportsVisible} onToggleReports={() => setReportsVisible(!reportsVisible)}
             onStartReport={startReport} />
         </div>
@@ -403,7 +422,10 @@ function App() {
           onLogin={accountMode === 'report' ? () => { setAccountMode(null); prepareReport(); } : undefined}
           saveTrip={accountMode === 'save' ? trip : null} onSave={() => { setSavedTripsRevision((current) => current + 1); setAccountMode(null); }} />
       )}
-      {reportPoint && <RoadReportDialog point={reportPoint} onPublish={roadReports.postReport} onClose={() => setReportPoint(null)} />}
+      {activeReportDraft && <RoadReportDialog key={activeReportDraft.report?.id ?? 'new'}
+        point={activeReportDraft.point} report={activeReportDraft.report}
+        onSave={activeReportDraft.report ? (data) => roadReports.editReport(activeReportDraft.report.id, data) : roadReports.postReport}
+        onClose={() => setReportDraft(null)} />}
     </>
   );
 }

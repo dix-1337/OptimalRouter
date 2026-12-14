@@ -1,7 +1,7 @@
 const express = require('express');
 const limitAuth = require('../middleware/authRateLimit');
 const { confirmRegistration } = require('../services/emailVerification');
-const { SavedTrip } = require('../models');
+const { FavoritePlace, SavedTrip } = require('../models');
 const { publicAccount } = require('../middleware/accountAccess');
 const { login, register } = require('../controllers/authController');
 const { isBelarusPoint } = require('../config/belarus.mjs');
@@ -31,8 +31,22 @@ function tripFields(trip) {
   return { id, name, origin, destination };
 }
 
-function ownerScope(req) {
-  return { id: req.params.id, userId: req.user.id };
+function placeFields({ id, name, point }) {
+  return { id, name, point };
+}
+
+function ownerScope(req, id = req.params.id) {
+  return { id, userId: req.user.id };
+}
+
+function validId(value) {
+  return /^\d{1,10}$/u.test(value) && Number(value) >= 1 && Number(value) <= 2147483647;
+}
+
+function placeValues({ name, point }) {
+  const cleanName = cleanText(name, 100);
+  if (!cleanName || !isBelarusPoint(point)) return null;
+  return { name: cleanName, point: { lat: point.lat, lng: point.lng } };
 }
 
 router.use(sameOriginWrites);
@@ -71,7 +85,7 @@ router.post('/logout', (req, res) => {
   res.sendStatus(204);
 });
 
-router.use('/trips', requireSession, (_req, res, next) => {
+router.use(['/trips', '/places'], requireSession, (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
@@ -94,7 +108,7 @@ router.post('/trips', async (req, res) => {
 });
 
 router.param('id', (req, res, next, value) => {
-  if (!/^\d{1,10}$/u.test(value) || Number(value) < 1 || Number(value) > 2147483647) {
+  if (!validId(value)) {
     return res.status(404).json({ error: 'Поездка не найдена.' });
   }
   next();
@@ -111,6 +125,45 @@ router.patch('/trips/:id', async (req, res) => {
 router.delete('/trips/:id', async (req, res) => {
   if (!await SavedTrip.destroy({ where: ownerScope(req) })) {
     return res.status(404).json({ error: 'Поездка не найдена.' });
+  }
+  res.sendStatus(204);
+});
+
+const invalidPlace = 'Укажите название до 100 символов и точку в пределах Беларуси.';
+const missingPlace = 'Избранное место не найдено.';
+
+router.param('placeId', (_req, res, next, value) => {
+  if (!validId(value)) return res.status(404).json({ error: missingPlace });
+  next();
+});
+
+router.get('/places', async (req, res) => {
+  const places = await FavoritePlace.findAll({
+    where: { userId: req.user.id },
+    order: [['createdAt', 'DESC'], ['id', 'DESC']],
+  });
+  res.json({ places: places.map(placeFields) });
+});
+
+router.post('/places', async (req, res) => {
+  const values = placeValues(req.body ?? {});
+  if (!values) return res.status(400).json({ error: invalidPlace });
+  const place = await FavoritePlace.create({ ...values, userId: req.user.id });
+  res.status(201).json({ place: placeFields(place) });
+});
+
+router.put('/places/:placeId', async (req, res) => {
+  const values = placeValues(req.body ?? {});
+  if (!values) return res.status(400).json({ error: invalidPlace });
+  const where = ownerScope(req, req.params.placeId);
+  const [, places] = await FavoritePlace.update(values, { where, returning: true });
+  if (!places.length) return res.status(404).json({ error: missingPlace });
+  res.json({ place: placeFields(places[0]) });
+});
+
+router.delete('/places/:placeId', async (req, res) => {
+  if (!await FavoritePlace.destroy({ where: ownerScope(req, req.params.placeId) })) {
+    return res.status(404).json({ error: missingPlace });
   }
   res.sendStatus(204);
 });

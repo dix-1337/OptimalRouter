@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Crosshair, X } from 'lucide-react';
 import { readPlacePoint } from '../courseworkApi.js';
 
-export default function PointInput({ kind, label, point, maps, picking, onChoose, onClear, onPick }) {
+export default function PointInput({ kind, label, point, maps, picking, favorites, onChoose, onClear, onPick }) {
   const input = useRef(null);
   const [searchError, setSearchError] = useState('');
   const filled = Boolean(point);
@@ -66,6 +66,15 @@ export default function PointInput({ kind, label, point, maps, picking, onChoose
         <button type="button" className="point-pick" title={'Выбрать на карте: ' + label} aria-label={'Выбрать на карте: ' + label}
           aria-pressed={picking} onClick={onPick}><Crosshair size={19} /></button>
       </div>
+      {favorites.length > 0 && (
+        <select className="waypoint-favorite" aria-label={'Из избранного: ' + label} value="" onChange={(event) => {
+          const place = favorites.find((item) => String(item.id) === event.target.value);
+          if (place) onChoose({ ...place.point, label: place.name });
+        }}>
+          <option value="">Из избранного</option>
+          {favorites.map((place) => <option key={place.id} value={place.id}>{place.name}</option>)}
+        </select>
+      )}
       {!point && searchError && <p className="field-note">{searchError}</p>}
     </div>
   );

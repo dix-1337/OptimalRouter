@@ -22,14 +22,28 @@ function parseBounds(value) {
 }
 
 function publicReport(row, viewer) {
+  const author = viewer?.id === row.userId;
   return {
     id: String(row._id),
     category: row.category,
     note: row.note,
     point: row.point,
     expiresAt: row.expiresAt,
-    manageable: viewer?.role === 'admin' || viewer?.id === row.userId,
+    editable: author,
+    manageable: viewer?.role === 'admin' || author,
   };
+}
+
+function validCategory(category) {
+  return typeof category === 'string' && Object.hasOwn(categories, category);
+}
+
+function validNote(note) {
+  return typeof note === 'string' && note.trim().length <= maxNote && !/[\u0000-\u001f\u007f]/u.test(note.trim());
+}
+
+function validReportId(id) {
+  return /^[a-f\d]{24}$/iu.test(id);
 }
 
 module.exports = function createRoadReportRoutes(namespace) {
@@ -55,8 +69,7 @@ module.exports = function createRoadReportRoutes(namespace) {
 
   router.post('/', requireSession, reportLimit, async (req, res) => {
     const { category, point, note = '' } = req.body ?? {};
-    if (!isBelarusPoint(point) || typeof category !== 'string' || !Object.hasOwn(categories, category) ||
-        typeof note !== 'string' || note.trim().length > maxNote || /[\u0000-\u001f\u007f]/u.test(note.trim())) {
+    if (!isBelarusPoint(point) || !validCategory(category) || !validNote(note)) {
       return res.status(400).json({ error: 'Выберите тип события, точку в Беларуси и описание до 280 символов.' });
     }
     const report = await RoadReport.create({
@@ -67,8 +80,29 @@ module.exports = function createRoadReportRoutes(namespace) {
     res.status(201).json({ report: publicReport(report.toObject(), req.user) });
   });
 
+  router.patch('/:id', requireSession, reportLimit, async (req, res) => {
+    if (!validReportId(req.params.id)) return res.status(404).json({ error: 'Активное сообщение не найдено.' });
+    const { category, note } = req.body ?? {};
+    if ((category === undefined && note === undefined) ||
+        (category !== undefined && !validCategory(category)) ||
+        (note !== undefined && !validNote(note))) {
+      return res.status(400).json({ error: 'Укажите тип события или описание до 280 символов.' });
+    }
+    const changes = {};
+    if (category !== undefined) changes.category = category;
+    if (note !== undefined) changes.note = note.trim();
+    const report = await RoadReport.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.id, expiresAt: { $gt: new Date() } },
+      { $set: changes },
+      { new: true, runValidators: true },
+    ).lean();
+    if (!report) return res.status(404).json({ error: 'Активное сообщение не найдено.' });
+    namespace.emit('reports:changed');
+    res.json({ report: publicReport(report, req.user) });
+  });
+
   router.delete('/:id', requireSession, async (req, res) => {
-    if (!/^[a-f\d]{24}$/iu.test(req.params.id)) return res.status(404).json({ error: 'Сообщение не найдено.' });
+    if (!validReportId(req.params.id)) return res.status(404).json({ error: 'Сообщение не найдено.' });
     const filter = { _id: req.params.id };
     if (req.user.role !== 'admin') filter.userId = req.user.id;
     if (!(await RoadReport.deleteOne(filter)).deletedCount) {
