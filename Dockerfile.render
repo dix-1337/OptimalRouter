@@ -5,6 +5,7 @@ COPY client/package*.json ./client/
 RUN npm ci --prefix client
 COPY client/ ./client/
 COPY config/ ./config/
+ARG VITE_GOOGLE_MAPS_DEMO_KEY
 RUN npm run build --prefix client
 
 FROM axllent/mailpit:v1.35.0 AS mailpit
